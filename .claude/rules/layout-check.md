@@ -44,7 +44,7 @@ paths:
 - **Локальная правка — только затронутые диапазоны.** Один блок, компонент, секция: проверяем диапазоны, чьи миксины (`tablet`, `laptopDown`…) или `$bp-*` есть в изменённых файлах, плюс соседние с ними. Правка без медиазапросов (базовые mobile-first стили) затрагивает все диапазоны от базового и выше — тогда тоже полный набор.
 
 1. **Контрольные ширины — нижние границы диапазонов:** 320 (самый узкий в `mobileSmall`), 375, 480, 768, 992, 1024, 1200, 1440. Полный набор — все; для локальной правки — только затронутые и соседние.
-   На каждой: `browser_resize` (высота 900) и `browser_evaluate` с проверкой переполнения (ниже). Скриншоты здесь не нужны.
+   На каждой: `browser_resize` (высота 900) и `browser_evaluate` с проверкой переполнения и скриптом «Колонки» (ниже). Скриншоты здесь не нужны.
    **Большие экраны — в любом полном наборе и в правке ширины, контейнера, фона, героя, картинок:** 1920, 2560 (2K), 3840 (4K), высота 1080 / 1440 / 2160 —
    независимо от ширины макета и брейкпоинтов. Проверить: контейнер не узкая полоса посреди пустоты, но и строка текста ≤ ~80 знаков; фоны и `alignfull` до краёв;
    картинки не мылятся (`currentSrc` и `naturalWidth` ≥ ширины показа × `devicePixelRatio`, герой — особенно); кегли после 1600 не растут — не мелко ли;
@@ -57,6 +57,10 @@ paths:
    Больше 0 — полоса под футером: каркас по `markup-layout` → «Футер — всегда у низа окна».
 6. **Разметка новой или переделанной секции** (`markup-layout` → «Минимум разметки»): пройти DOM секции — обёртку без класса-роли, семантики и своих стилей убрать;
    глубина от `section` до текста больше 5 уровней — назвать в отчёте, откуда.
+7. **Колонки** (решение 058, `scss-bem` → «Колонки секции») — на каждой ширине вместе с переполнением, скрипт «Колонки» ниже, результат `tight: []`, `order: []`.
+   `tight` — текст колонки заходит на соседнюю или зазор между текстами соседних колонок меньше минимума (16 px до 768, дальше 24): `column-gap`, `minmax(0, 1fr)`, перенос длинных строк, меньше колонок.
+   `order` — шапка секции (один заголовок) в одну колонку под карточками или в DOM не первая: шапку первой в разметке, порядок на широких — CSS.
+   Ложное срабатывание (две независимые части, а не шапка и контент) — назвать в отчёте, не исправлять.
 
 Проверка переполнения (`browser_evaluate`), результат должен быть `overflow: false`, `bad: []`:
 
@@ -71,6 +75,86 @@ paths:
 		.slice( 0, 5 )
 		.map( ( e ) => `${ e.tagName.toLowerCase() }.${ String( e.className ).trim().replace( /\s+/g, '.' ) } → ${ Math.round( e.getBoundingClientRect().right ) }px` );
 	return { width: w, scrollWidth: document.documentElement.scrollWidth, overflow: document.documentElement.scrollWidth > w, bad };
+}
+```
+
+Скрипт «Колонки» (`browser_evaluate`), результат `tight: []`, `order: []`:
+
+```js
+() => {
+	const label = ( e ) => `${ e.tagName.toLowerCase() }${ typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split( /\s+/ )[ 0 ] : '' }`;
+	const shown = ( e ) => {
+		const s = getComputedStyle( e );
+		const r = e.getBoundingClientRect();
+		return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && +s.opacity > 0 && ! /absolute|fixed/.test( s.position );
+	};
+	const min = innerWidth < 768 ? 16 : 24;
+	// Строки текста колонки по глифам.
+	const lines = ( col ) => {
+		const out = [];
+		const walk = document.createTreeWalker( col, NodeFilter.SHOW_TEXT );
+		while ( walk.nextNode() ) {
+			const n = walk.currentNode;
+			const el = n.parentElement;
+			if ( ! n.textContent.trim() || ! shown( el ) || el.closest( 'script, style, .sr-only, .screen-reader-text, [aria-hidden="true"]' ) ) {
+				continue;
+			}
+			const r = document.createRange();
+			r.selectNodeContents( n );
+			out.push( ...[ ...r.getClientRects() ].filter( ( q ) => q.width > 0 ) );
+		}
+		return out;
+	};
+	const heads = ( e ) => e.querySelectorAll( 'h1, h2, h3, h4' ).length;
+	const items = ( e ) => Math.max( heads( e ), e.querySelectorAll( 'img, svg, li, article' ).length );
+	const tight = [];
+	const order = [];
+	for ( const p of document.querySelectorAll( 'body *' ) ) {
+		const kids = [ ...p.children ].filter( shown );
+		if ( kids.length < 2 || p.closest( 'p, a, button, [aria-hidden="true"]' ) ) {
+			continue;
+		}
+		// Соседние колонки одного ряда: текст не заходит на соседа, зазор между текстами не меньше min.
+		const cols = kids.filter( ( k ) => k.getBoundingClientRect().width >= 120 && k.textContent.trim() );
+		cols.sort( ( a, b ) => a.getBoundingClientRect().left - b.getBoundingClientRect().left );
+		for ( let i = 0; i < cols.length - 1 && tight.length < 15; i++ ) {
+			const a = cols[ i ].getBoundingClientRect();
+			const b = cols[ i + 1 ].getBoundingClientRect();
+			const vOver = Math.min( a.bottom, b.bottom ) - Math.max( a.top, b.top );
+			if ( vOver < Math.min( a.height, b.height ) * 0.5 || b.left < a.left + a.width * 0.5 ) {
+				continue;
+			}
+			const la = lines( cols[ i ] ).filter( ( q ) => q.bottom > b.top && q.top < b.bottom );
+			const lb = lines( cols[ i + 1 ] ).filter( ( q ) => q.bottom > a.top && q.top < a.bottom );
+			if ( ! la.length || ! lb.length ) {
+				continue;
+			}
+			const right = Math.max( ...la.map( ( q ) => q.right ) );
+			const left = Math.min( ...lb.map( ( q ) => q.left ) );
+			const into = Math.round( right - b.left );
+			const gap = Math.round( left - right );
+			if ( into > 1 || gap < min ) {
+				tight.push( `${ label( p ) }: ${ label( cols[ i ] ) } → ${ label( cols[ i + 1 ] ) } — ${ into > 1 ? `текст заходит на соседа на ${ into }px, ` : '' }зазор по тексту ${ gap }px < ${ min }` );
+			}
+		}
+		// Шапка (один заголовок) и контент (2+ карточки, картинки, пункта): в одну колонку шапка сверху, в DOM — первая.
+		if ( kids.length === 2 && order.length < 10 ) {
+			const [ x, y ] = kids;
+			const head = heads( x ) === 1 && items( y ) >= 2 ? x : heads( y ) === 1 && items( x ) >= 2 ? y : null;
+			if ( head ) {
+				const other = head === x ? y : x;
+				const h = head.getBoundingClientRect();
+				const o = other.getBoundingClientRect();
+				const stacked = Math.min( h.bottom, o.bottom ) - Math.max( h.top, o.top ) <= 1;
+				if ( stacked && h.top > o.top ) {
+					order.push( `${ label( p ) }: шапка ${ label( head ) } под контентом ${ label( other ) }` );
+				} else if ( head !== x ) {
+					order.push( `${ label( p ) }: в DOM шапка ${ label( head ) } не первая` );
+				}
+			}
+		}
+	}
+	return { width: innerWidth, min, tight, order };
 }
 ```
 
