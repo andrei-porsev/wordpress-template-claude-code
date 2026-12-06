@@ -301,11 +301,11 @@
 			"exclude": [
 				"scripts/tests"
 			],
-			"commit": "968fb3156775cd86f2b2be8652fa25971b9ecacd",
-			"tree": "75536dca18de17325a42013c5d4b330c526cd2ff",
-			"hash": "c46a05f6f8d6071b",
+			"commit": "10c940056cce709c05df020b40e7113d62b3a30e",
+			"tree": "cc8f56632df235b8e48109efa83fdc0ac6e3be6d",
+			"hash": "ad15bc13cba26ab4",
 			"accepted": "e40a8bcb39e0c994",
-			"updated": "2026-11-29"
+			"updated": "2026-12-06"
 		},
 		"impeccable": {
 			"source": "impeccable",
@@ -313,12 +313,11 @@
 			"exclude": [
 				"scripts"
 			],
-			"commit": "89dd7ea1627fa5a68fc528212293fa9e46ee8972",
-			"tree": "215e5f06eccee951954b4180f76498308a951e32",
-			"hash": "fff6c57906195b34",
+			"commit": "2c8eadfe116fd49e53ac8bc7e0b90495758335e5",
+			"tree": "85712da24d2f971dc12c8ee683ff518527e4f742",
+			"hash": "43dfafd5b09fe10b",
 			"accepted": "f08045c0d2297f1a",
-			"updated": "2026-11-29",
-			"ignoredTree": "3db93d690cc0194839a556dfd3e9b165df4413dc"
+			"updated": "2026-12-06"
 		},
 		"semantic-html": {
 			"source": "schalkneethling",
