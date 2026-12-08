@@ -20,6 +20,8 @@ paths:
   **Что куда:** размеры для редактора (контент, размеры автора) — пресеты `fontSizes` с `fluid: { min, max }`; элементы интерфейса — миксин `fluid-fs` в SCSS;
   роль уже есть пресетом — SCSS берёт `var(--wp--preset--font-size--<слаг>)`, пару не повторяет.
   Ссылки на любые пресеты внутри `theme.json` и в разметке блоков — `var:preset|<тип>|<слаг>` (`color`, `font-size`, `font-family`, `spacing`; не `var(--wp--preset--…)`: редактор не свяжет с пресетом); слаги — с дефисом перед цифрой (правило `site-design`).
+  Тень текста из паспорта (WP 7.2+) — пресет `settings.typography.textShadowPresets` (`name`, `slug`, `textShadow`), ссылка — `var:preset|text-shadow|<слаг>`;
+  пресеты ядра (Light, Strong) и саму настройку не выключать — автор может ими пользоваться.
   Стили контента — в `styles.blocks["core/post-content"]`, не в глобальных `styles.elements` (те же теги в интерфейсе — правило `site-design`). `settings.layout.contentSize` держать равным `$cltm-container-max-width` (1200px). Каркас секций — rule `markup-layout`.
 - Кастомную PHP-логику темы держи в `functions.php` / `inc/` на хуках; тяжёлое — в плагине.
 

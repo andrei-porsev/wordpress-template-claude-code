@@ -32,6 +32,9 @@ add_filter(
 - Оформление — через `supports` (`color`, `typography`, `align`), а не свои атрибуты-дубли. `alignfull` и `__inner` не подменять своими `--full` / `{stem}-container` — стили колонки вешать на них (rule `markup-layout`). Fluid `padding-block` и ширина контейнера — свои атрибуты (не `supports.spacing`). На обёртке в `render.php` — `get_block_wrapper_attributes()`.
 - Атрибуты: явный `type` и `default`; `source` только для статических блоков. Не хранить в атрибутах то, что берётся из БД при рендере.
 - Интерактивность фронта — Interactivity API через `viewScriptModule`, не свой jQuery-обвес. Skill: `wp-interactivity-api`.
+  Синтаксис WP 7.2+ (старый не даёт ошибки — директива молча не работает): уникальный ID директивы — три дефиса (`data-wp-init---setup`, `data-wp-on--click---track`), не два;
+  `data-wp-ignore` нет; отрицание — только у `state` (`!state.isEmpty` через геттер), не у функций (`!actions.x` — всегда `undefined`).
+  Текст — `data-wp-text`; `data-wp-html` не очищает HTML — только своя разметка, уже экранированная в PHP, через `wp_interactivity_as_dangerous_html()`.
 - Стили: `editorStyle` / `style` в `block.json`; SCSS — партиалы блока в его папке, правила BEM из `scss-bem`. Каркас секции — rule `markup-layout`.
 - **Вид в редакторе — как на сайте** (решение 070, `layout-check` → «Вид в редакторе»): `apiVersion: 3`; стили сайта — в `style` (грузится и там и там), `editorStyle` — только отличия редактора.
   `edit` даёт ту же разметку и классы, что `render.php` / `save`: `useBlockProps`, `useInnerBlocksProps` на `__inner`, CSS-переменные обёртки — те же.
