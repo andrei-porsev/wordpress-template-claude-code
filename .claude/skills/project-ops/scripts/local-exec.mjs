@@ -171,6 +171,10 @@ async function cmdStatus() {
 	if ( cfg.url ) {
 		const res = await fetch( cfg.url, { redirect: 'manual' } ).catch( () => null );
 		console.log( `Сайт ${ cfg.url }: ${ res ? `HTTP ${ res.status }` : 'не отвечает' }` );
+		// WP 7.2+ при WP_ENVIRONMENT_TYPE = local сам включает WP_DEBUG, а WP_DEBUG_DISPLAY по умолчанию выводит ошибки в страницу.
+		const html = res?.status === 200 ? await res.text().catch( () => '' ) : '';
+		const shown = html.match( /\b(?:Warning|Deprecated|Notice)(?:<\/b>)?:\s[^\n]{0,400}? on line\s*(?:<b>)?\d+/g ) || [];
+		shown.length && manual.push( `на главной ${ shown.length } сообщений PHP — в wp-config.php: WP_DEBUG_DISPLAY false, WP_DEBUG_LOG true (project-ops → local.md, шаг 5)` );
 	}
 	manual.forEach( ( m ) => console.log( `СДЕЛАТЬ ВРУЧНУЮ: ${ m }` ) );
 	process.exitCode = manual.length ? 2 : 0;

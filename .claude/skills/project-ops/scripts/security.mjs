@@ -3,7 +3,7 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { entryType, remoteOf } from './remote.mjs';
 
 // Файлы ядра, которые сверяем каждую сессию (version.php не берём — отличается у локализаций).
@@ -172,6 +172,38 @@ export async function rootDevFiles( api, cfg ) {
 }
 
 export const DEV_ROOT_HINT = 'могут быть доступы: код ответа — HEAD-запросом в браузере (403/404 — закрыто), удалить с сервера — человек';
+
+// Метки VCS, при которых WP (7.2+) отключает все автообновления: файл или папка в корне сайта и в любой папке выше.
+const VCS_MARKS = new Set( [ '.git', '.svn', '.hg', '.bzr' ] );
+
+/**
+ * Ищет метки VCS от корня сайта вверх, пока сервер даёт читать папки.
+ *
+ * @return {Promise<{found: string[], checkedTo: string, blockedAt: string|null}>} found — пути меток; blockedAt — первая нечитаемая папка.
+ */
+export async function vcsAbove( api, cfg ) {
+	const found = [];
+	let dir = remoteOf( cfg, '' );
+	let checkedTo = dir;
+	let blockedAt = null;
+	for ( let guard = 0; guard < 20; guard++ ) {
+		const list = await api.list( dir ).catch( () => null );
+		if ( ! list ) {
+			blockedAt = dir;
+			break;
+		}
+		checkedTo = dir;
+		list.filter( ( i ) => VCS_MARKS.has( i.name ) ).forEach( ( i ) => found.push( posix.join( dir, i.name ) ) );
+		const up = posix.dirname( dir );
+		if ( up === dir ) {
+			break;
+		}
+		dir = up;
+	}
+	return { found, checkedTo, blockedAt };
+}
+
+export const VCS_HINT = 'WP не обновляет сам ядро, плагины, темы и переводы, даже обновления безопасности: метку убрать с сервера (человек) или фильтр automatic_updates_is_vcs_checkout в своём коде';
 
 // PHP в uploads без SSH: обход SFTP на depth уровней.
 export async function uploadsPhpBySftp( api, cfg, depth = 2, maxDirs = 300 ) {

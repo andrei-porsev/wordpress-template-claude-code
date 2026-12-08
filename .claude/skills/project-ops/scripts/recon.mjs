@@ -14,7 +14,7 @@ import { checkExposed, exposedReport, findCommand, parseFind, walkSite } from '.
 import { ensureDeps, entryType, httpGet, loadConfig, remoteOf, repoRoot, withClient } from './remote.mjs';
 import {
 	checkCoreKeyFiles, coreChecksums, DEV_ROOT_HINT, DROP_INS, htaccessFindings, MALWARE_GREP, md5, pluginChecksums,
-	rootDevFiles, rootExtraPhp, scanMalware, splitMuPlugins, splitUploadPhp, tarBin, uploadsPhpBySftp, wporgInfo,
+	rootDevFiles, rootExtraPhp, scanMalware, splitMuPlugins, splitUploadPhp, tarBin, uploadsPhpBySftp, vcsAbove, VCS_HINT, wporgInfo,
 } from './security.mjs';
 
 const scriptsDir = dirname( fileURLToPath( import.meta.url ) );
@@ -571,12 +571,20 @@ async function run( root ) {
 		} else {
 			env.debugLog = 'нет (WP_DEBUG_LOG выключен или лог в другом месте)';
 		}
+		progress( 'метки VCS от корня сайта вверх' );
+		const vcs = await vcsAbove( api, cfg );
+		const vcsScope = `проверено до ${ vcs.checkedTo }${ vcs.blockedAt ? `, выше ${ vcs.blockedAt } — нет доступа, не проверено` : '' }`;
+		env.autoUpdates = vcs.found.length
+			? `заблокированы — ${ vcs.found.join( ', ' ) } (${ VCS_HINT })${ envName === 'stage' ? '; на stage автообновления и так выключены' : '' }`
+			: `меток VCS нет (${ vcsScope })`;
+		vcs.found.length && envName === 'prod' && notes.push( `автообновления WP заблокированы меткой VCS: ${ vcs.found.join( ', ' ) } — сказать пользователю` );
 		writeFileSync( join( stateDir( root, 'reports' ), `env-${ envName }.json` ), JSON.stringify( env, null, '\t' ) + '\n' );
 		say();
 		say( '## Окружение' );
 		say( `Сайт: ${ siteUrl || '— (нет URL)' } → ${ page.status ?? 'нет ответа' }${ page.status === 401 ? ' (закрыт паролем — httpAuth в конфиг)' : '' }` );
 		say( `Веб-сервер: ${ env.server || '?' } · PHP: ${ env.poweredBy || env.wpInfo || 'не виден (скрыт сервером)' } · CDN: ${ env.cdn || 'нет' } · кеш: ${ env.cache || 'не виден' }` );
 		say( `Drop-in кеша: ${ inv.dropIns.join( ', ' ) || 'нет' } · debug.log: ${ env.debugLog }` );
+		say( `Автообновления WP: ${ env.autoUpdates }` );
 		const cachePlugins = inv.plugins.filter( ( p ) => CACHE_PLUGINS[ p.slug ] ).map( ( p ) => CACHE_PLUGINS[ p.slug ] );
 		say( `Плагины кеша: ${ cachePlugins.join( ', ' ) || 'нет' }${ cachePlugins.length ? ' → ACCESS.md → «Кеш сайта» (project-ops → cache.md)' : '' }` );
 
@@ -646,7 +654,7 @@ function envTable( root ) {
 		console.log( 'Снимков окружения нет — сначала recon.mjs (и с --stage).' );
 		return;
 	}
-	const rows = [ [ 'WordPress', 'wp' ], [ 'Веб-сервер', 'server' ], [ 'PHP', 'poweredBy' ], [ 'WP-CLI --info', 'wpInfo' ], [ 'CDN', 'cdn' ], [ 'Кеш', 'cache' ], [ 'Drop-in', 'dropIns' ], [ 'debug.log', 'debugLog' ], [ 'Снято', 'date' ] ];
+	const rows = [ [ 'WordPress', 'wp' ], [ 'Веб-сервер', 'server' ], [ 'PHP', 'poweredBy' ], [ 'WP-CLI --info', 'wpInfo' ], [ 'CDN', 'cdn' ], [ 'Кеш', 'cache' ], [ 'Drop-in', 'dropIns' ], [ 'debug.log', 'debugLog' ], [ 'Автообновления', 'autoUpdates' ], [ 'Снято', 'date' ] ];
 	console.log( `| | ${ envs.map( ( e ) => e.target ).join( ' | ' ) } |` );
 	console.log( `|---|${ envs.map( () => '---' ).join( '|' ) }|` );
 	for ( const [ title, key ] of rows ) {

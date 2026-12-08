@@ -43,7 +43,9 @@ node .claude/skills/project-ops/scripts/local-exec.mjs status
 2. Почта: плагин-заглушка (LocalWP перехватывает письма сам — Mailpit).
 3. Кеш и CDN: отключить плагины кеша / CDN.
 4. Woo: тестовые ключи оплаты (ввод ключей — человек).
-5. Отладка: `WP_DEBUG` / `WP_DEBUG_LOG` в `wp-config.php` — человек (агент `wp-config` не читает и не правит).
+5. Отладка — человек в `wp-config.php` (агент `wp-config` не читает и не правит): `WP_DEBUG` true, `WP_DEBUG_DISPLAY` false, `WP_DEBUG_LOG` true; лог — `wp-content/debug.log`.
+   С WP 7.2 при `WP_ENVIRONMENT_TYPE` = `local` (так ставит LocalWP) `WP_DEBUG` включается сам и без `WP_DEBUG_DISPLAY` false сообщения PHP выводятся в страницу —
+   ломают вёрстку и снимки проверки. `local-exec.mjs status` находит их на главной и пишет «СДЕЛАТЬ ВРУЧНУЮ».
 
 ## 4. Работа и выкатка
 
