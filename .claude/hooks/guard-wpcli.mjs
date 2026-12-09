@@ -7,8 +7,9 @@
  *  - ask: WP-CLI, меняющий сайт или БД (search-replace без --dry-run, db import, update/delete…);
  *    на stage (--stage) — allow после автодампа, кроме db import и произвольного кода; local-exec.mjs — разбирается так же,
  *         eval, составные команды (; && ||), прочие команды;
- *  - без решения: чтение WP-CLI — дальше permissions.allow.
- * allow: wp post create с единственным --post_status=draft (черновик публикует человек); сброс кеша плагинов (CACHE_PURGE).
+ *  - allow: чтение WP-CLI (READ_VERBS, SELECT в wp db query, search-replace --dry-run), сброс кеша (CACHE_PURGE),
+ *         wp post create с единственным --post_status=draft (черновик публикует человек);
+ *  - без решения: wp db export (пишет файл в каталог сайта) и SELECT по хешам паролей — дальше permissions.allow.
  * Перед первым ask по WP-CLI за сессию хук сам делает дамп БД (ssh-exec.mjs dump → ../claude-backup/<время>.sql, права 600).
  * Решения (кроме allow) пишутся в журнал .claude/.state/audit.log.
  * Сбой хука: exit 0. Поэтому 'allow' даём только самим хуком, а в permissions.allow — точечные команды чтения.
@@ -20,11 +21,20 @@ import { audit, firstWord, hasFileRedirect, loadState, readInput, repoRoot, safe
 const READ_VERBS = new Set( [
 	'list', 'get', 'status', 'version', 'is-active', 'is-installed', 'exists', 'check', 'info',
 	'search', 'path', 'count', 'verify-checksums', 'check-update', 'structure', 'tables', 'size',
-	'export', 'flush',
+	'flush',
 ] );
 
-// Сброс кеша страниц и минификации (project-ops → cache.md): контент и код не меняются.
-const CACHE_PURGE = new Set( [ 'litespeed-purge all', 'w3-total-cache flush', 'super-cache flush', 'sg purge', 'rocket clean' ] );
+// Сброс кеша (project-ops → cache.md): объектный, правил ссылок, transient, страниц и минификации; контент и код не меняются.
+const CACHE_PURGE = new Set( [
+	'cache flush', 'rewrite flush', 'transient delete', 'elementor flush-css',
+	'litespeed-purge all', 'w3-total-cache flush', 'super-cache flush', 'sg purge', 'rocket clean',
+	'breeze purge', 'nginx-helper purge-all', 'cache-enabler clear',
+] );
+
+const SUBGROUPS = new Set( [ 'meta', 'term', 'auto-updates' ] );
+
+// Поля с хешами паролей и ключами сброса: такой SELECT — не молча.
+const USER_SECRETS = /user_pass|user_activation_key|session_tokens/i;
 
 // Команды оболочки, которые только читают.
 const READ_CMDS = new Set( [ 'tail', 'head', 'cat', 'ls', 'wc', 'grep', 'pwd', 'date', 'df', 'du', 'stat', 'sort', 'uniq', 'cut' ] );
@@ -230,11 +240,14 @@ await safe( () => {
 		if ( /\b(delete|update|insert|alter|replace|create|grant)\b/i.test( remote ) ) {
 			decide( 'ask', `Запрос меняет БД: подтверди. ${ DUMP_HINT }` );
 		}
-		return;
+		if ( USER_SECRETS.test( remote ) ) {
+			return;
+		}
+		decide( 'allow', 'Чтение БД (SELECT).' );
 	}
 	if ( group === 'search-replace' ) {
 		if ( dry ) {
-			return;
+			decide( 'allow', 'search-replace --dry-run: только подсчёт, БД не меняется.' );
 		}
 		decide( 'ask', `search-replace без --dry-run меняет БД: сначала прогон с --dry-run, потом подтверди. ${ DUMP_HINT }` );
 	}
@@ -251,7 +264,12 @@ await safe( () => {
 	if ( CACHE_PURGE.has( `${ group } ${ verb }` ) ) {
 		decide( 'allow', 'Сброс кеша сайта: контент и код не меняются.' );
 	}
-	if ( READ_VERBS.has( verb ) ) {
+	// Вложенные группы: wp post meta list, wp user term get, wp plugin auto-updates status.
+	const read = READ_VERBS.has( verb ) || ( SUBGROUPS.has( verb ) && READ_VERBS.has( words[ 2 ] ) );
+	if ( read && ! USER_SECRETS.test( remote ) ) {
+		decide( 'allow', 'Чтение WP-CLI: сайт не меняется.' );
+	}
+	if ( read || verb === 'export' ) {
 		return;
 	}
 	// Новый черновик опубликованный сайт не меняет — без подтверждения; публикует человек.

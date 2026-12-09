@@ -26,6 +26,10 @@
 | WP Super Cache (`wp-super-cache`) | `wp super-cache flush` | только с пакетом `wp-cli/wp-super-cache-cli`; ставит человек |
 | WP-Optimize (`wp-optimize`) | — | WP-CLI только в Premium; вручную: WP-Optimize → Кеш / Минификация → сброс |
 | Autoptimize (`autoptimize`) | — | вручную: сброс кеша в настройках Autoptimize или в его меню на панели администратора |
+| Breeze (`breeze`) | `wp breeze purge --cache=all` | |
+| Nginx Helper (`nginx-helper`) | `wp nginx-helper purge-all` | |
+| Cache Enabler (`cache-enabler`) | `wp cache-enabler clear` | |
+| Elementor (`elementor`) — CSS страниц | `wp elementor flush-css` | после правки стилей виджетов |
 | Кеш хостинга, CDN (Cloudflare и др.) | — | кнопка в панели хостинга / CDN — человек |
 
 Плагина нет в таблице — `wp help` по его слагу; команды нет — «вручную» с путём в админке. Команду через `wp eval` (функция плагина) не собирать.

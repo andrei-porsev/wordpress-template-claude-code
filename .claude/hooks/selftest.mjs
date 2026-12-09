@@ -89,7 +89,17 @@ for ( const [ c, want ] of [
 // guard-wpcli: команды на сервере
 const S = 'node .claude/skills/project-ops/scripts/ssh-exec.mjs';
 for ( const [ c, want ] of [
-	[ `${ S } -- wp plugin list`, 'pass' ],
+	[ `${ S } -- wp plugin list`, 'allow' ],
+	[ `${ S } -- wp post get 35 --field=post_content`, 'allow' ],
+	[ `${ S } -- wp post meta list 35 --format=csv`, 'allow' ],
+	[ `${ S } -- wp user get 1 --field=user_pass`, 'pass' ],
+	[ `${ S } -- wp post meta update 35 list x`, 'ask' ],
+	[ `${ S } -- wp option update get x`, 'ask' ],
+	[ `${ S } -- wp cache flush`, 'allow' ],
+	[ `${ S } -- wp rewrite flush`, 'allow' ],
+	[ `${ S } -- wp transient delete --all`, 'allow' ],
+	[ `${ S } -- wp elementor flush-css`, 'allow' ],
+	[ `${ S } -- wp breeze purge --cache=all`, 'allow' ],
 	[ `${ S } -- wp db drop --yes`, 'deny' ],
 	[ `cd x && ${ S } --stage -- wp plugin update --all`, 'ask' ],
 	[ `${ S } -- wp cache flush && rm -rf x`, 'deny' ],
@@ -108,16 +118,17 @@ for ( const [ c, want ] of [
 	[ `${ S } -- wp litespeed-purge all ; echo hi`, 'ask' ],
 	[ `${ S } -- wp litespeed-option set x 1`, 'ask' ],
 	[ `${ S } -- wp search-replace a b`, 'ask' ],
-	[ `${ S } -- wp search-replace a b --dry-run`, 'pass' ],
-	[ `${ S } -- "wp option get siteurl"`, 'pass' ],
-	[ `${ S } -- wp option get "a;b|c"`, 'pass' ],
-	[ `${ S } -- wp option get 'a;b'`, 'pass' ],
+	[ `${ S } -- wp search-replace a b --dry-run`, 'allow' ],
+	[ `${ S } -- "wp option get siteurl"`, 'allow' ],
+	[ `${ S } -- wp option get "a;b|c"`, 'allow' ],
+	[ `${ S } -- wp option get 'a;b'`, 'allow' ],
 	[ `${ S } -- wp option get "$(id)"`, 'ask' ],
 	[ `${ S } -- wp option get 'x' ; echo hi`, 'ask' ],
 	[ `${ S } -- wp eval 'echo do_blocks("<!-- wp:a {\\"b\\":1} /-->"); echo 1;'`, 'ask' ],
 	[ `${ S } -- wp db query "DELETE FROM x"`, 'ask' ],
 	[ `${ S } -- wp db query "DROP TABLE x"`, 'deny' ],
-	[ `${ S } -- "wp db query 'SELECT * FROM wp_posts WHERE ID > 5'"`, 'pass' ],
+	[ `${ S } -- "wp db query 'SELECT * FROM wp_posts WHERE ID > 5'"`, 'allow' ],
+	[ `${ S } -- "wp db query 'SELECT user_pass FROM wp_users'"`, 'pass' ],
 	[ `${ S } -- wp db export`, 'pass' ],
 	[ `${ S } -- "wp db export > d.sql"`, 'deny' ],
 	[ `${ S } -- sudo ls`, 'deny' ],
@@ -137,7 +148,7 @@ for ( const [ c, want ] of [
 	[ `${ S } test`, 'pass' ],
 	[ 'node - <<EOF\n' + `${ S } -- wp db drop\nEOF`, 'pass' ],
 	[ `echo "${ S } -- sudo ls"`, 'pass' ],
-	[ 'node ".claude/skills/project-ops/scripts/ssh-exec.mjs" -- wp plugin list', 'pass' ],
+	[ 'node ".claude/skills/project-ops/scripts/ssh-exec.mjs" -- wp plugin list', 'allow' ],
 	[ 'node "D:/Other Project/.claude/skills/project-ops/scripts/ssh-exec.mjs" -- wp db drop --yes', 'deny' ],
 	[ 'cd "D:/Other Project" && node "D:/Other Project/.claude/skills/project-ops/scripts/ssh-exec.mjs" --stage -- wp plugin install a --activate', 'ask' ],
 ] ) {
@@ -151,7 +162,8 @@ for ( const [ c, want ] of [
 	[ `${ S } --stage -- wp db import a.sql`, 'ask' ],
 	[ `${ S } --stage -- wp eval "echo 1;"`, 'ask' ],
 	[ `${ S } --stage -- wp db drop --yes`, 'deny' ],
-	[ `${ S } --stage -- wp plugin list`, 'pass' ],
+	[ `${ S } --stage -- wp plugin list`, 'allow' ],
+	[ `${ S } --stage -- wp cache flush`, 'allow' ],
 ] ) {
 	check( `guard-wpcli ${ c.replace( S, 'SSH' ) }`, run( 'guard-wpcli.mjs', sh( c ) ), want );
 }
@@ -159,10 +171,10 @@ for ( const [ c, want ] of [
 // guard-wpcli: локальный сайт (local-exec.mjs) разбирается так же, как сервер.
 const L = 'node .claude/skills/project-ops/scripts/local-exec.mjs';
 for ( const [ c, want ] of [
-	[ `${ L } -- wp plugin list`, 'pass' ],
+	[ `${ L } -- wp plugin list`, 'allow' ],
 	[ `${ L } -- wp option update blogname x --yes`, 'ask' ],
 	[ `${ L } -- wp db drop --yes`, 'deny' ],
-	[ `${ L } -- wp search-replace a b --dry-run`, 'pass' ],
+	[ `${ L } -- wp search-replace a b --dry-run`, 'allow' ],
 	[ `${ L } status`, 'pass' ],
 ] ) {
 	check( `guard-wpcli ${ c.replace( L, 'LOCAL' ) }`, run( 'guard-wpcli.mjs', sh( c ) ), want );
