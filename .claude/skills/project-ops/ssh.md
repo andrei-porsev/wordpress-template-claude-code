@@ -24,6 +24,9 @@ node .claude/skills/project-ops/scripts/ssh-exec.mjs -- wp plugin list
 локальный `rm` рядом заблокирует, локальный `tail` уйдёт на подтверждение. Объём вывода WP-CLI — его флагами (`--fields`, `--posts_per_page`, `--number`):
 `wp … | head` — подтверждение; без запроса только конвейер из команд чтения (`-- "tail -n 200 wp-content/debug.log | grep Fatal"`).
 
+Изменения — штатными командами WP-CLI (`wp post create`, `wp post meta update`, `wp option update`): их читает человек в окне подтверждения.
+`wp eval` / `eval-file` — только когда штатной команды нет (копия записи с метаполями, сложная выборка); пояснение в чате и `description` — правило `ops` → «Окно подтверждения».
+
 `wpCli` в `ssh.json` — только имя бинаря для проверки в `test` (по умолчанию `wp`). Команды после `--` его не используют, и PATH к php им не обойти:
 php не в PATH (Plesk) — `~/.bashrc` на сервере (человек, `connect-check` подскажет строку).
 
