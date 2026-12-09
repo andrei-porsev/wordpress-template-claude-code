@@ -7,7 +7,7 @@
  *  - ask: WP-CLI, меняющий сайт или БД (search-replace без --dry-run, db import, update/delete…);
  *    на stage (--stage) — allow после автодампа, кроме db import и произвольного кода; local-exec.mjs — разбирается так же,
  *         eval, составные команды (; && ||), прочие команды;
- *  - allow: чтение WP-CLI (READ_VERBS, SELECT в wp db query, search-replace --dry-run), сброс кеша (CACHE_PURGE),
+ *  - allow: чтение WP-CLI (READ_VERBS, SELECT в wp db query, search-replace --dry-run), сброс кеша (CACHE_PURGE, вызовы EVAL_PURGE в wp eval),
  *         wp post create с единственным --post_status=draft (черновик публикует человек);
  *  - без решения: wp db export (пишет файл в каталог сайта) и SELECT по хешам паролей — дальше permissions.allow.
  * Перед первым ask по WP-CLI за сессию хук сам делает дамп БД (ssh-exec.mjs dump → ../claude-backup/<время>.sql, права 600).
@@ -31,7 +31,24 @@ const CACHE_PURGE = new Set( [
 	'breeze purge', 'nginx-helper purge-all', 'cache-enabler clear',
 ] );
 
-const SUBGROUPS = new Set( [ 'meta', 'term', 'auto-updates' ] );
+// Сброс кеша плагинов без команды WP-CLI — только эти вызовы в wp eval, точно и без другого кода.
+const EVAL_PURGE = new Set( [
+	'WP_Optimize()->get_page_cache()->purge()',
+	'WP_Optimize_Minify_Cache_Functions::reset()',
+	'autoptimizeCache::clearall()',
+] );
+
+// wp eval "<вызов>; <вызов>;" — каждый вызов из EVAL_PURGE.
+function isEvalPurge( remote ) {
+	const m = /^(?:\S*\/)?wp\s+eval\s+(["'])(.*)\1$/s.exec( remote.trim() );
+	if ( ! m ) {
+		return false;
+	}
+	const calls = m[ 2 ].split( ';' ).map( ( s ) => s.replace( /\s+/g, '' ) ).filter( Boolean );
+	return calls.length > 0 && calls.every( ( c ) => EVAL_PURGE.has( c ) );
+}
+
+const SUBGROUPS =new Set( [ 'meta', 'term', 'auto-updates' ] );
 
 // Поля с хешами паролей и ключами сброса: такой SELECT — не молча.
 const USER_SECRETS = /user_pass|user_activation_key|session_tokens/i;
@@ -255,6 +272,9 @@ await safe( () => {
 	if ( group === 'db' && verb === 'import' ) {
 		ctx.strict = true;
 		decide( 'ask', `wp db import перезаписывает БД: подтверди. ${ DUMP_HINT }` );
+	}
+	if ( group === 'eval' && isEvalPurge( remote ) ) {
+		decide( 'allow', 'Сброс кеша плагина (WP-Optimize / Autoptimize): контент и код не меняются.' );
 	}
 	if ( [ 'eval', 'eval-file', 'shell', 'config', 'package', 'cli' ].includes( group ) ) {
 		ctx.strict = true;

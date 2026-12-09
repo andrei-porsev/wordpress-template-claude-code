@@ -24,15 +24,16 @@
 | SiteGround Optimizer (`sg-cachepress`) | `wp sg purge` | в части версий 7.x команда сбоила — проверить ответ |
 | WP Rocket (`wp-rocket`) | `wp rocket clean --confirm` | только с пакетом `wp-media/wp-rocket-cli`; ставит человек |
 | WP Super Cache (`wp-super-cache`) | `wp super-cache flush` | только с пакетом `wp-cli/wp-super-cache-cli`; ставит человек |
-| WP-Optimize (`wp-optimize`) | — | WP-CLI только в Premium; вручную: WP-Optimize → Кеш / Минификация → сброс |
-| Autoptimize (`autoptimize`) | — | вручную: сброс кеша в настройках Autoptimize или в его меню на панели администратора |
+| WP-Optimize (`wp-optimize`) | `wp eval "WP_Optimize()->get_page_cache()->purge(); WP_Optimize_Minify_Cache_Functions::reset();"` | WP-CLI только в Premium; вызовы — в белом списке хука (страницы; минификация) |
+| Autoptimize (`autoptimize`) | `wp eval "autoptimizeCache::clearall();"` | вызов — в белом списке хука |
 | Breeze (`breeze`) | `wp breeze purge --cache=all` | |
 | Nginx Helper (`nginx-helper`) | `wp nginx-helper purge-all` | |
 | Cache Enabler (`cache-enabler`) | `wp cache-enabler clear` | |
 | Elementor (`elementor`) — CSS страниц | `wp elementor flush-css` | после правки стилей виджетов |
 | Кеш хостинга, CDN (Cloudflare и др.) | — | кнопка в панели хостинга / CDN — человек |
 
-Плагина нет в таблице — `wp help` по его слагу; команды нет — «вручную» с путём в админке. Команду через `wp eval` (функция плагина) не собирать.
+Плагина нет в таблице — `wp help` по его слагу; команды нет — «вручную» с путём в админке. `wp eval` — только вызовы из таблицы, точно как в ней
+(без подтверждения их пропускает только белый список `EVAL_PURGE` в `guard-wpcli`); свою функцию плагина через `wp eval` не собирать.
 
 ## Заполнить «Кеш сайта»
 
