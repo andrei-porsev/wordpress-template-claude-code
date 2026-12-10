@@ -21,7 +21,7 @@ import { audit, firstWord, hasFileRedirect, loadState, readInput, repoRoot, safe
 const READ_VERBS = new Set( [
 	'list', 'get', 'status', 'version', 'is-active', 'is-installed', 'exists', 'check', 'info',
 	'search', 'path', 'count', 'verify-checksums', 'check-update', 'structure', 'tables', 'size',
-	'flush',
+	'flush', 'pluck', 'url', 'image-size',
 ] );
 
 // Сброс кеша (project-ops → cache.md): объектный, правил ссылок, transient, страниц и минификации; контент и код не меняются.
@@ -48,7 +48,15 @@ function isEvalPurge( remote ) {
 	return calls.length > 0 && calls.every( ( c ) => EVAL_PURGE.has( c ) );
 }
 
-const SUBGROUPS =new Set( [ 'meta', 'term', 'auto-updates' ] );
+// Вложенные группы WP-CLI: «wp <группа> <подгруппа> <глагол>» — чтение, если глагол из READ_VERBS.
+// Пусто — любая группа; иначе только перечисленные (wp scaffold plugin <имя> создаёт плагин — не чтение).
+const SUBGROUPS = new Map( [
+	[ 'meta', [] ], [ 'term', [] ], [ 'auto-updates', [] ],
+	[ 'mod', [ 'theme' ] ], [ 'item', [ 'menu' ] ], [ 'location', [ 'menu' ] ],
+	[ 'event', [ 'cron' ] ], [ 'schedule', [ 'cron' ] ], [ 'session', [ 'user' ] ], [ 'application-password', [ 'user' ] ],
+	[ 'core', [ 'language' ] ], [ 'plugin', [ 'language' ] ], [ 'theme', [ 'language' ] ],
+] );
+const isSubgroup = ( group, sub ) => SUBGROUPS.has( sub ) && ( ! SUBGROUPS.get( sub ).length || SUBGROUPS.get( sub ).includes( group ) );
 
 // Поля с хешами паролей и ключами сброса: такой SELECT — не молча.
 const USER_SECRETS = /user_pass|user_activation_key|session_tokens/i;
@@ -284,8 +292,7 @@ await safe( () => {
 	if ( CACHE_PURGE.has( `${ group } ${ verb }` ) ) {
 		decide( 'allow', 'Сброс кеша сайта: контент и код не меняются.' );
 	}
-	// Вложенные группы: wp post meta list, wp user term get, wp plugin auto-updates status.
-	const read = READ_VERBS.has( verb ) || ( SUBGROUPS.has( verb ) && READ_VERBS.has( words[ 2 ] ) );
+	const read = READ_VERBS.has( verb ) || ( isSubgroup( group, verb ) && READ_VERBS.has( words[ 2 ] ) );
 	if ( read && ! USER_SECRETS.test( remote ) ) {
 		decide( 'allow', 'Чтение WP-CLI: сайт не меняется.' );
 	}
