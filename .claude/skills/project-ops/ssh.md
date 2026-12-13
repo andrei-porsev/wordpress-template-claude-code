@@ -26,6 +26,10 @@ node .claude/skills/project-ops/scripts/ssh-exec.mjs -- wp plugin list
 
 Изменения — штатными командами WP-CLI (`wp post create`, `wp post meta update`, `wp option update`): их читает человек в окне подтверждения.
 `wp eval` / `eval-file` — только когда штатной команды нет (копия записи с метаполями, сложная выборка); пояснение в чате и `description` — правило `ops` → «Окно подтверждения».
+**Чтение — без окна подтверждения:** сначала штатные команды (`wp option get`, `wp theme mod get`, `wp post meta get`, `wp db query "SELECT …"`).
+Нужен `wp eval` — код в одинарных кавычках и только функции из `PHP_READ_FUNCS` охранника (`get_option`, `get_theme_mods`, `get_posts`, `get_post_meta`, `json_encode`…):
+такой вызов хук пропускает сам. Метод (`$x->y()`), класс, `$wpdb`, функция с callback или не из списка — подтверждение.
+Чтение и запись в одном `wp eval` не смешивать. `ssh-exec` — один в строке Bash (перед ним допустим только `cd … &&`), иначе хук не разрешит сам и чтение.
 
 `wpCli` в `ssh.json` — только имя бинаря для проверки в `test` (по умолчанию `wp`). Команды после `--` его не используют, и PATH к php им не обойти:
 php не в PATH (Plesk) — `~/.bashrc` на сервере (человек, `connect-check` подскажет строку).

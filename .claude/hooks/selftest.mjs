@@ -169,12 +169,54 @@ for ( const [ c, want ] of [
 	check( `guard-wpcli ${ c.split( '\n' )[ 0 ].replace( S, 'SSH' ) }`, run( 'guard-wpcli.mjs', sh( c ) ), want );
 }
 
+// guard-wpcli: wp eval только на чтение; allow — лишь когда вся строка Bash — один вызов скрипта.
+for ( const [ c, want ] of [
+	[ S + " -- wp eval '$m=get_theme_mods(); foreach(array(\"header_desktop_items\",\"header_sticky\") as $k){echo $k.\"=\".json_encode($m[$k]??null,JSON_UNESCAPED_UNICODE).\"\\n\";} echo json_encode(wp_get_sidebars_widgets()[\"header2\"]??null).\" front=\".get_option(\"page_on_front\").\"\\n\"; foreach(get_posts(array(\"post_type\"=>\"any\",\"numberposts\"=>-1,\"fields\"=>\"ids\",\"meta_query\"=>array(array(\"key\"=>\"_elementor_data\",\"value\"=>\"slider_revolution\",\"compare\"=>\"LIKE\")))) as $i){echo \"slider:$i \".get_post_type($i).\" \".get_post_status($i).\"\\n\";}'", 'allow' ],
+	[ S + " --stage -- wp eval '$m=get_theme_mods(); foreach(array(\"header_desktop_items\",\"header_sticky\") as $k){echo $k.\"=\".json_encode($m[$k]??null,JSON_UNESCAPED_UNICODE).\"\\n\";} echo json_encode(wp_get_sidebars_widgets()[\"header2\"]??null).\" front=\".get_option(\"page_on_front\").\"\\n\"; foreach(get_posts(array(\"post_type\"=>\"any\",\"numberposts\"=>-1,\"fields\"=>\"ids\",\"meta_query\"=>array(array(\"key\"=>\"_elementor_data\",\"value\"=>\"slider_revolution\",\"compare\"=>\"LIKE\")))) as $i){echo \"slider:$i \".get_post_type($i).\" \".get_post_status($i).\"\\n\";}'", 'allow' ],
+	[ S + " -- wp eval \"\\$p = get_post( 35 ); echo \\$p->post_title . \\\"\\\\n\\\";\"", 'allow' ],
+	[ S + " -- wp eval \"echo $(id);\"", 'ask' ],
+	[ S + " -- wp eval \"echo $HOME;\"", 'ask' ],
+	[ S + " -- wp eval 'update_option(\"a\",1);'", 'ask' ],
+	[ S + " -- wp eval 'echo get_option(\"a\"); wp_delete_post(5);'", 'ask' ],
+	[ S + " -- wp eval '$f=\"wp_delete_post\"; $f(5);'", 'ask' ],
+	[ S + " -- wp eval '\"wp_delete_post\"(5);'", 'ask' ],
+	[ S + " -- wp eval '$a=array(\"wp_delete_post\"); $a[0](5);'", 'ask' ],
+	[ S + " -- wp eval '(\"wp_delete_post\")(5);'", 'ask' ],
+	[ S + " -- wp eval 'array_map(\"wp_delete_post\",array(5));'", 'ask' ],
+	[ S + " -- wp eval '$p=get_post(5); $p->save();'", 'ask' ],
+	[ S + " -- wp eval 'WP_Cache::flush();'", 'ask' ],
+	[ S + " -- wp eval 'new WP_Query(array());'", 'ask' ],
+	[ S + " -- wp eval 'global $wpdb; $wpdb->query(\"x\");'", 'ask' ],
+	[ S + " -- wp eval 'echo \"{$f(5)}\";'", 'ask' ],
+	[ S + " -- wp eval 'include \"x.php\";'", 'ask' ],
+	[ S + " -- wp eval 'echo DB_PASSWORD;'", 'ask' ],
+	[ S + " -- wp eval 'echo file_get_contents(\"x\");'", 'ask' ],
+	[ S + " -- wp eval 'echo `id`;'", 'ask' ],
+	[ S + " -- wp eval 'echo json_encode(get_users());'", 'ask' ],
+	[ S + " -- wp eval '/**/unlink(\"x\");'", 'ask' ],
+	[ S + " -- wp eval 'wp_delete_post /*a*/ (5);'", 'ask' ],
+	[ S + " -- wp eval 'echo 1;' --exec='x();'", 'ask' ],
+	[ S + " -- wp plugin list --exec='wp_delete_post(5);'", 'ask' ],
+	[ S + " -- wp plugin list\nnode evil.js", 'pass' ],
+	[ S + " -- wp plugin list \\\" ; node evil.js ; \\\"", 'pass' ],
+	[ S + " -- \"wp option get 'a$(id)'\"", 'pass' ],
+	[ S + " -- grep \"$(id)\" a.log", 'pass' ],
+	[ S + " $(id) -- wp plugin list", 'pass' ],
+	[ S + " --stdin q.sql -- wp db query", 'pass' ],
+	[ S + " -- wp db query \"SELECT 1 INTO OUTFILE 'a'\"", 'pass' ],
+	[ `node evil.js && ${ S } -- wp plugin list`, 'pass' ],
+	[ `cd "D:/Other Project" && ${ S } -- wp plugin list`, 'allow' ],
+	[ 'node tmp/ssh-exec.mjs -- wp plugin list', 'pass' ],
+] ) {
+	check( `guard-wpcli ${ c.replace( S, 'SSH' ).replaceAll( '\n', ' ⏎ ' ).slice( 0, 110 ) }`, run( 'guard-wpcli.mjs', sh( c ) ), want );
+}
+
 // guard-wpcli: stage — без сервера автодамп не удаётся, поэтому меняющее остаётся ask (allow — только после дампа);
 // db import и произвольный код — ask и на stage.
 for ( const [ c, want ] of [
 	[ `${ S } --stage -- wp option update blogname x`, 'ask' ],
 	[ `${ S } --stage -- wp db import a.sql`, 'ask' ],
-	[ `${ S } --stage -- wp eval "echo 1;"`, 'ask' ],
+	[ `${ S } --stage -- wp eval "update_option('a',1);"`, 'ask' ],
 	[ `${ S } --stage -- wp db drop --yes`, 'deny' ],
 	[ `${ S } --stage -- wp plugin list`, 'allow' ],
 	[ `${ S } --stage -- wp cache flush`, 'allow' ],
