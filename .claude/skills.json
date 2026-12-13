@@ -194,18 +194,18 @@
 		"content-strategy": {
 			"source": "marketing",
 			"path": "skills/content-strategy",
-			"commit": "1f837447b20bb6f0e72d87b80ece1c221c362c7d",
-			"tree": "d6bf4cc907dab82bde0b567192e8678329f26abf",
-			"hash": "12ea84d3484d7ea8",
-			"updated": "2026-11-12"
+			"commit": "64d38bd2457a813a7c8db1f2f7d0a0cd87bdecb1",
+			"tree": "34e94b37058ed0b14f7cca731ab47f306ffa2da7",
+			"hash": "98c40573d91011bf",
+			"updated": "2026-12-13"
 		},
 		"copywriting": {
 			"source": "marketing",
 			"path": "skills/copywriting",
-			"commit": "2bf95edb4ebd37198ab7fd18b99ba95c2145ec64",
-			"tree": "1987bb2691c0de702a0563bc805be6185c9bf683",
-			"hash": "ace6b1e73c261e83",
-			"updated": "2026-11-29"
+			"commit": "64d38bd2457a813a7c8db1f2f7d0a0cd87bdecb1",
+			"tree": "c786cae5ccd6a1c7b7d06ae9ee5a93e8f11ff2f6",
+			"hash": "0ec8879aa0ce243a",
+			"updated": "2026-12-13"
 		},
 		"copy-editing": {
 			"source": "marketing",
@@ -301,11 +301,11 @@
 			"exclude": [
 				"scripts/tests"
 			],
-			"commit": "10c940056cce709c05df020b40e7113d62b3a30e",
-			"tree": "cc8f56632df235b8e48109efa83fdc0ac6e3be6d",
-			"hash": "ad15bc13cba26ab4",
+			"commit": "dc798091282c826f85948d65968ac75492e62b9d",
+			"tree": "36e2cf85304c8d92b908fb4b515fcead04f6924e",
+			"hash": "73485c2e5903fb0c",
 			"accepted": "e40a8bcb39e0c994",
-			"updated": "2026-12-06"
+			"updated": "2026-12-13"
 		},
 		"impeccable": {
 			"source": "impeccable",
@@ -313,11 +313,11 @@
 			"exclude": [
 				"scripts"
 			],
-			"commit": "2c8eadfe116fd49e53ac8bc7e0b90495758335e5",
-			"tree": "85712da24d2f971dc12c8ee683ff518527e4f742",
-			"hash": "43dfafd5b09fe10b",
-			"accepted": "f08045c0d2297f1a",
-			"updated": "2026-12-06"
+			"commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
+			"tree": "8d1c208e5dbb61d215d6b48861b9d4b813213cc1",
+			"hash": "1865fa440bfca3ab",
+			"accepted": "bbd4a5f151d2cbe8",
+			"updated": "2026-12-13"
 		},
 		"semantic-html": {
 			"source": "schalkneethling",
@@ -330,28 +330,34 @@
 		"good-css": {
 			"source": "good-css",
 			"path": "skills/good-css",
-			"commit": "92d436ba1937d1b1407c47e35abb3e199eaace2e",
-			"tree": "716c242ae3ef01743ab8e1851222260a05050763",
-			"hash": "597f129bde8b65bb",
-			"updated": "2026-10-24"
+			"commit": "ed4362f1c371c7b45c10d1007f5dbd8610df5323",
+			"tree": "25376eaf9579edbf7c86cc1391aa661e3f84b763",
+			"hash": "54260c2bf7feb52c",
+			"updated": "2026-12-13"
 		},
 		"humanizer": {
 			"source": "humanizer",
 			"path": ".",
 			"exclude": [
+				".agents",
 				".claude-plugin",
+				".codex-plugin",
 				".cursor-plugin",
+				".gitattributes",
 				".github",
 				"agents",
+				"assets",
 				"scripts",
+				"skills",
+				"tests",
 				"AGENTS.md",
 				"CHANGELOG.md",
 				"README.md"
 			],
-			"commit": "a32f24407364c74c812b43c15926d638bee1e072",
-			"tree": "8ffea9602d08c9138d280bba5a23e77159353f27",
-			"hash": "b3b826a9d94564f6",
-			"updated": "2026-11-29"
+			"commit": "a7d8ee075f06e624024beac0d4485b179a5e16ab",
+			"tree": "795deba46f47cf02d0fa43def2da6db616ec78b1",
+			"hash": "6c5376a50183bc5d",
+			"updated": "2026-12-13"
 		},
 		"cro": {
 			"source": "marketing",
@@ -359,10 +365,10 @@
 			"exclude": [
 				"evals"
 			],
-			"commit": "1f837447b20bb6f0e72d87b80ece1c221c362c7d",
-			"tree": "6d0838b0f09bae5d0e9fc971d81eacf874a862df",
-			"hash": "aeaa31799af99131",
-			"updated": "2026-11-12"
+			"commit": "64d38bd2457a813a7c8db1f2f7d0a0cd87bdecb1",
+			"tree": "67d9a1b0b5cf42ed1f0a9221064df48c1279f414",
+			"hash": "bbf2f5722ac63728",
+			"updated": "2026-12-13"
 		}
 	},
 	"stacks": {
