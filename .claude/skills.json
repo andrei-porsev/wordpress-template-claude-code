@@ -210,10 +210,10 @@
 		"copy-editing": {
 			"source": "marketing",
 			"path": "skills/copy-editing",
-			"commit": "1f837447b20bb6f0e72d87b80ece1c221c362c7d",
-			"tree": "971a1693d4c7e667d90191eef0de01327a5c4769",
-			"hash": "8a84774dded64476",
-			"updated": "2026-11-12"
+			"commit": "913b9028f33948979784d5fe012f604d42eb9b7c",
+			"tree": "aeb43d7894f9da42733c3563ed8126c5c8c089f4",
+			"hash": "12700c09774bf2e4",
+			"updated": "2026-12-15"
 		},
 		"accessibility": {
 			"source": "web-quality",
@@ -301,11 +301,11 @@
 			"exclude": [
 				"scripts/tests"
 			],
-			"commit": "dc798091282c826f85948d65968ac75492e62b9d",
-			"tree": "36e2cf85304c8d92b908fb4b515fcead04f6924e",
-			"hash": "73485c2e5903fb0c",
+			"commit": "fc9f19d99ec868c690267eb457d82c90693ea998",
+			"tree": "8052e3b8e936d82f8ffd79de680e8b644ca17d54",
+			"hash": "4283e8329a12adc9",
 			"accepted": "e40a8bcb39e0c994",
-			"updated": "2026-12-13"
+			"updated": "2026-12-15"
 		},
 		"impeccable": {
 			"source": "impeccable",
@@ -313,11 +313,11 @@
 			"exclude": [
 				"scripts"
 			],
-			"commit": "6a5c946804d4429fbc04662917b5f1d1cd276be9",
-			"tree": "8d1c208e5dbb61d215d6b48861b9d4b813213cc1",
-			"hash": "1865fa440bfca3ab",
+			"commit": "a5e851836e762f73cd00282c20e4311ac059303f",
+			"tree": "67e6a5e8f109735a98df4f3207bfb58061bd75e5",
+			"hash": "1169042904e7994d",
 			"accepted": "bbd4a5f151d2cbe8",
-			"updated": "2026-12-13"
+			"updated": "2026-12-15"
 		},
 		"semantic-html": {
 			"source": "schalkneethling",
