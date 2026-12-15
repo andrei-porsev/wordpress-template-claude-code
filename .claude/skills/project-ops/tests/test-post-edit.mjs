@@ -128,6 +128,13 @@ put( join( proj, T, 'functions.php' ), read( join( remote, T, 'functions.php' ) 
 r = await editAsync( T + 'functions.php', '<?php // v7\n', { PATH: dirname( process.execPath ), Path: dirname( process.execPath ) } );
 check( '6 нет PHP и SSH — стоп, не залито', r.code === 2 && /проверить нечем/.test( r.out ) && ! read( join( remote, T, 'functions.php' ) ).includes( 'v7' ), r.out );
 
+// 6а. Исходник сборки (project.json → sources) — не залит, в отчёте сказано.
+put( join( proj, 'project-base', 'project.json' ), JSON.stringify( { stem: 'acme', themes: [ 'acme' ], sources: [ T + 'src' ] } ) );
+r = await editAsync( T + 'src/app.js', '// app\n' );
+check( '6а исходник не залит', r.code === 0 && /Исходник, на сервер не заливается/.test( r.out ) && read( join( remote, T, 'src/app.js' ) ) === null, r.out );
+r = await editAsync( T + 'main.js', '// main\n' );
+check( '6а обычный файл залит', r.code === 0 && read( join( remote, T, 'main.js' ) ) !== null, r.out );
+
 // 7. local: не заливает, ловит 500 локального сайта.
 access( 'local' );
 put( join( proj, '.vscode', 'local.json' ), JSON.stringify( { url } ) );

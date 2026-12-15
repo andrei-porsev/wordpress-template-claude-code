@@ -17,6 +17,7 @@ import {
 	deployConfigured,
 	deployMode,
 	firstUrl,
+	loadProject,
 	loadState,
 	packageOf,
 	readInput,
@@ -216,6 +217,16 @@ await safe( async () => {
 		if ( lint.status !== 0 ) {
 			fail( `php -l: ошибка синтаксиса в ${ rel }, на сервер НЕ залито.\n${ outOf( lint ) }` );
 		}
+	}
+
+	// Исходники сборки (project.json → sources) на сервер не идут — туда заливается результат сборки.
+	const { sources } = loadProject( root );
+	const isSource = ( Array.isArray( sources ) ? sources : [] )
+		.map( ( s ) => String( s ).replace( /^\/+|\/+$/g, '' ) )
+		.some( ( s ) => s && ( rel === s || rel.startsWith( s + '/' ) ) );
+	if ( isSource ) {
+		emit( `Исходник, на сервер не заливается: ${ rel }. Собери и залей результат сборки.${ quality ? `\n${ quality }` : '' }` );
+		return;
 	}
 
 	// 2) Хвост debug.log до заливки, чтобы потом увидеть только новые ошибки: по SSH — число строк, без SSH — копия файла по SFTP.
