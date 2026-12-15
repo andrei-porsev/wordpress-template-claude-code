@@ -14,7 +14,7 @@ npm run build
 
 Рабочая папка — этот каталог, не корень WP. Нет `package.json` / нет `@wordpress/scripts` — не выдумывать webpack; смотреть `INDEX.md` → Сборка.
 
-После успешной сборки `build/` готов локально. Сборка идёт через Bash, хук заливки её не видит: при `guarded-auto` / `stage-auto` залей результат сам (при `stage-auto` с `--stage`), при `manual` — по команде или «да» (`ssh.md`). Upload каталога `build/` — [sftp.md](sftp.md), не `src/` и не `node_modules/`. Если менялись `render.php` / `block.json` вне `build/` — те же пути в том же вопросе/команде.
+После успешной сборки `build/` готов локально. Сборка идёт через Bash, хук заливки её не видит: при `guarded-auto` / `stage-auto` залей результат сам (при `stage-auto` с `--stage`), при `manual` — по команде или «да» (`ssh.md`). Upload каталога `build/` — [sftp.md](sftp.md), не `src/` и не `node_modules/` (`src/`, `package.json`, `package-lock.json` — в `project.json` → `sources`, `sftp.md` → «Инварианты»). Если менялись `render.php` / `block.json` вне `build/` — те же пути в том же вопросе/команде.
 
 ## Когда
 

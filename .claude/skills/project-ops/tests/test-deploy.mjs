@@ -76,6 +76,14 @@ check( '3 тег deploy-*', /^deploy-/m.test( sh( 'git', 'tag', '--list', 'deplo
 r = run( 'deploy' );
 check( '3 повторно — нечего выкатывать', /Нечего выкатывать/.test( r.out ), r.out );
 
+// 3а. Исходники сборки (project.json → sources) не выкатываются.
+put( proj, 'project-base/project.json', JSON.stringify( { sources: [ T + 'src' ] } ) );
+put( proj, T + 'src/app.js', '// app\n' );
+put( proj, T + 'app.css', '.app{}\n' );
+commit( 'src' );
+r = run( 'deploy', '--yes' );
+check( '3а исходник не залит, остальное — да', r.code === 0 && /залито 1,/.test( r.out ) && read( remote, T + 'src/app.js' ) === null && read( remote, T + 'app.css' ) !== null, r.out );
+
 // 4. Чужая правка на сервере — стоп.
 put( remote, T + 'b.css', '.b{color:red} /* клиент */\n' );
 put( proj, T + 'a.php', '<?php // a v3\n' );

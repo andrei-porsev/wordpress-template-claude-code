@@ -145,7 +145,7 @@ compatibility: "Этот шаблон."
 
 ### Запись — по порядку
 
-1. `project-base/project.json` (`stem`, `themes`, `plugins`, `muPlugins`, `blocks`, `scss`; родительскую тему не добавлять; нет — пустой массив) →
+1. `project-base/project.json` (`stem`, `themes`, `plugins`, `muPlugins`, `blocks`, `scss`, `sources` — исходники сборки, `sftp.md` → «Инварианты»; родительскую тему не добавлять; нет — пустой массив) →
    `node .claude/skills/project-ops/scripts/gen-whitelist.mjs` (`.gitignore` между маркерами, `ignore` / `watcher` в `sftp.json`, `includeItems` в `.vscode/settings.json`; руками не править).
    `.vscode/sftp-ftp.json.example` — слаги подставить руками; рабочий `sftp-ftp.json` не трогать.
 2. `INDEX.md` → «Профиль проекта», «Стек» и «Языки работы»; документы проекта дальше — на языке «Документация»; «Обязательные проверки» — главные действия посетителя, проверка в браузере по `Публичный URL`, `handoff` пакетов;

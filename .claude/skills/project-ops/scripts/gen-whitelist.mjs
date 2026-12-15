@@ -3,6 +3,7 @@
  * Запуск из корня: node .claude/skills/project-ops/scripts/gen-whitelist.mjs
  * blocks: "plugin-slug/block-slug" (блок внутри своего плагина).
  * scss: пути entry как в Live Sass ("/wp-content/themes/<slug>/assets/scss/*.scss"); пусто — includeItems не трогается.
+ * sources: исходники сборки в своих пакетах ("wp-content/themes/<slug>/src", "…/package.json") — закрыты для заливки из редактора и sftp-sync.mjs.
  * markup: true — вёрстка макета в markup/ (git и sftp-stage.json; в sftp.json прода её нет, deploy на прод не выкатывает).
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -22,6 +23,7 @@ const plugins = list( 'plugins' );
 const muPlugins = list( 'muPlugins' );
 const blocks = list( 'blocks' );
 const scss = list( 'scss' );
+const sources = list( 'sources' ).map( ( s ) => String( s ).replace( /^\/+|\/+$/g, '' ) );
 const markup = project.markup === true;
 
 const slugRe = /^[A-Za-z0-9._-]+$/;
@@ -45,6 +47,13 @@ for ( const s of scss ) {
 	const m = s.match( /^\/wp-content\/(themes|plugins|mu-plugins)\/([^/]+)\/[^"\\]+\.scss$/ );
 	if ( ! m || ! own[ m[ 1 ] ].includes( m[ 2 ] ) ) {
 		console.error( `scss: entry должен лежать в своей теме или плагине из project.json ("/wp-content/themes/<slug>/…/<файл>.scss") или в /markup/ при "markup": true: ${ s }` );
+		process.exit( 1 );
+	}
+}
+for ( const s of sources ) {
+	const m = s.match( /^wp-content\/(themes|plugins|mu-plugins)\/([^/]+)\/[^*?{}!\\]+$/ );
+	if ( ! m || ! own[ m[ 1 ] ].includes( m[ 2 ] ) || s.split( '/' ).includes( '..' ) ) {
+		console.error( `sources: файл или папка внутри своей темы или плагина из project.json, без масок ("wp-content/themes/<slug>/src"): ${ s }` );
 		process.exit( 1 );
 	}
 }
@@ -106,6 +115,7 @@ function ignoreList( withMarkup ) {
 		}
 	}
 	ignore.push(
+		...sources.map( ( s ) => `/${ s }` ),
 		'**/.DS_Store',
 		'**/Thumbs.db',
 		'**/desktop.ini',

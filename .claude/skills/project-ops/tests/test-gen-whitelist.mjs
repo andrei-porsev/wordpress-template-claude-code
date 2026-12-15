@@ -53,6 +53,18 @@ project( { scss: [ '/markup/assets/scss/*.scss' ] } );
 r = run();
 check( 'entry в /markup/ без "markup": true — отказ', r.code === 1 && /markup/.test( r.out ), r.out );
 
+project( { sources: [ 'wp-content/themes/acme/src', '/wp-content/themes/acme/package.json' ] } );
+r = run();
+for ( const file of [ 'sftp.json', 'sftp-stage.json' ] ) {
+	const ignore = json( join( proj, '.vscode', file ) ).ignore;
+	check( `sources — закрыты в ${ file } после своей темы`, r.code === 0 && ignore.indexOf( '/wp-content/themes/acme/src' ) > ignore.indexOf( '!/wp-content/themes/acme/**' ) && ignore.includes( '/wp-content/themes/acme/package.json' ), r.out );
+}
+for ( const bad of [ 'wp-content/themes/acme', 'wp-content/themes/other/src', 'wp-content/themes/acme/*.js', 'wp-content/themes/acme/../other' ] ) {
+	project( { sources: [ bad ] } );
+	r = run();
+	check( `sources: ${ bad } — отказ`, r.code === 1 && /sources/.test( r.out ), r.out );
+}
+
 rmSync( proj, { recursive: true, force: true } );
 console.log( fails ? `\nПровалено: ${ fails }` : '\nВсе проверки gen-whitelist прошли' );
 process.exit( fails ? 1 : 0 );

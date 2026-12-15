@@ -96,5 +96,31 @@ check( '9 compare: подсказка про SCSS', /SCSS изменился н�
 out = run( 'sync-down' );
 check( '9 sync-down: подсказка про SCSS', /скачано 1/.test( out ) && /compile-scss\.mjs --check/.test( out ), out );
 
+// 10. Исходники сборки (project.json → sources).
+run( 'upload', T + 'a.php' );
+put( proj, T + 'src/app.js', '// app\n' );
+put( proj, T + 'src-extra.js', '// не исходник\n' );
+put( proj, T + 'package.json', '{}\n' );
+run( 'upload', T + 'src', T + 'package.json' );
+check( '10 без sources src/ заливается', existsSync( join( remote, T + 'src/app.js' ) ), '' );
+rmSync( join( remote, T + 'src' ), { recursive: true } );
+rmSync( join( remote, T + 'package.json' ) );
+put( proj, 'project-base/project.json', JSON.stringify( { sources: [ '/' + T + 'src/', T + 'package.json' ] } ) );
+out = run( 'sync-down' );
+check( '10 удалены на сервере — sync-down локальные не трогает', existsSync( join( proj, T + 'src/app.js' ) ) && existsSync( join( proj, T + 'package.json' ) ), out );
+g = groups();
+check( '10 исходники — своя группа', rels( g.sources ) === `${ T }package.json:added,${ T }src/app.js:added` && rels( g.local ) === `${ T }src-extra.js:added`, JSON.stringify( g ) );
+out = run( 'upload', T );
+check( '10 upload папки темы без исходников', existsSync( join( remote, T + 'src-extra.js' ) ) && ! existsSync( join( remote, T + 'src' ) ) && /не залиты: 2/.test( out ), out );
+out = run( 'upload', T + 'src/app.js' );
+check( '10 upload самого исходника — не залит', /Заливать нечего/.test( out ) && ! existsSync( join( remote, T + 'src' ) ), out );
+run( 'sync-up' );
+check( '10 sync-up без исходников', ! existsSync( join( remote, T + 'src' ) ) );
+out = run( 'compare' );
+check( '10 compare: одна строка и «всё совпадает»', /Исходники, на сервер не заливаются: 2/.test( out ) && /OK compare/.test( out ) && ! /app\.js/.test( out ), out );
+put( remote, T + 'src/app.js', '// чужая правка\n' );
+g = groups();
+check( '10 исходник на сервере отличается — виден', [ ...g.remote, ...g.conflict, ...g.local, ...g.unknown ].some( ( i ) => i.rel === T + 'src/app.js' ), JSON.stringify( g ) );
+
 console.log( fails ? `ПРОВАЛЕНО: ${ fails }` : 'Все проверки sftp-sync прошли' );
 process.exit( fails ? 1 : 0 );

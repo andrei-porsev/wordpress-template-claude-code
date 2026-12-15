@@ -199,6 +199,27 @@ export function skipName( name, isDir ) {
 	return /\.(log|tmp|temp|bak|md)$/i.test( name );
 }
 
+/*
+ * Исходники сборки — project.json → sources: файл или папка от корня репозитория.
+ * На сервер не заливаются; возвращает проверку пути.
+ */
+export function sourceMatcher( root ) {
+	const { sources } = readJson( join( root, 'project-base', 'project.json' ) );
+	const list = ( Array.isArray( sources ) ? sources : [] )
+		.map( ( s ) => String( s ).replace( /^\/+|\/+$/g, '' ) )
+		.filter( Boolean );
+	return ( rel ) => list.some( ( s ) => rel === s || rel.startsWith( s + '/' ) );
+}
+
+function dropSources( root, files ) {
+	const isSource = sourceMatcher( root );
+	const skipped = files.filter( isSource );
+	if ( skipped.length ) {
+		console.log( `Исходники (project.json → sources), не залиты: ${ skipped.length }` );
+	}
+	return files.filter( ( rel ) => ! isSource( rel ) );
+}
+
 export function walkLocal( dir, root, acc = [] ) {
 	if ( ! existsSync( dir ) ) {
 		return acc;
@@ -495,12 +516,14 @@ export async function walkRemote( api, remoteDir, baseRemote, acc = [] ) {
 /*
  * Состояние своих файлов: локально, на сервере и в снимке последней синхронизации.
  * Группы: same, remote (чужие правки), local (не залито), conflict (изменено и там и там), unknown (отличается, снимка нет).
+ * sources — исходники сборки, которых на сервере нет: отличием не считаются. Исходник, лежащий на сервере, сверяется как обычный файл.
  * У каждого: { rel, kind: changed | added | deleted }.
  */
 export async function diffState( api, cfg, root, roots ) {
 	const snap = loadSnapshot( root, cfg );
 	const known = snap?.files || {};
-	const groups = { same: [], remote: [], local: [], conflict: [], unknown: [] };
+	const groups = { same: [], remote: [], local: [], conflict: [], unknown: [], sources: [] };
+	const isSource = sourceMatcher( root );
 	const remoteHash = {};
 
 	const remoteMeta = {};
@@ -534,6 +557,8 @@ export async function diffState( api, cfg, root, roots ) {
 
 		if ( lh === rh ) {
 			groups.same.push( { rel, kind: 'same' } );
+		} else if ( rh === null && isSource( rel ) ) {
+			groups.sources.push( { rel, kind: 'added' } );
 		} else if ( ! snap ) {
 			// Без снимка направление ясно, только если файл есть с одной стороны.
 			if ( lh === null ) {
@@ -581,6 +606,9 @@ export function printGroups( groups ) {
 			console.log( `  ${ item.rel } — ${ KIND_TITLES[ item.kind ] || item.kind }` );
 		}
 	}
+	if ( groups.sources.length ) {
+		console.log( `Исходники, на сервер не заливаются: ${ groups.sources.length }` );
+	}
 }
 
 // SCSS пришёл с сервера — собран ли из него CSS, решает compile-scss.mjs --check (CSS на сервере могли не пересобрать).
@@ -603,6 +631,7 @@ export async function cmdCompare( cfg, root, json ) {
 				delete snap.files[ rel ];
 			}
 		}
+		groups.sources.forEach( ( { rel } ) => delete snap.files[ rel ] );
 		saveSnapshot( root, cfg, snap );
 		if ( json ) {
 			console.log( JSON.stringify( { hasSnapshot, groups } ) );
@@ -655,7 +684,7 @@ export async function cmdUpload( cfg, root, rels ) {
 	if ( ! rels.length ) {
 		throw new Error( 'Нужен путь: upload <rel> [<rel>…]' );
 	}
-	const files = [];
+	let files = [];
 	for ( const rel of rels ) {
 		const local = localOf( root, rel );
 		if ( ! existsSync( local ) ) {
@@ -666,6 +695,11 @@ export async function cmdUpload( cfg, root, rels ) {
 		} else {
 			files.push( toPosix( rel ) );
 		}
+	}
+	files = dropSources( root, files );
+	if ( ! files.length ) {
+		console.log( 'Заливать нечего.' );
+		return;
 	}
 	const snap = loadSnapshot( root, cfg ) || { files: {} };
 	await withClient( cfg, async ( api ) => {
@@ -798,6 +832,7 @@ export async function cmdSyncDown( cfg, root, force ) {
 				delete snap.files[ rel ];
 			}
 		}
+		groups.sources.forEach( ( { rel } ) => delete snap.files[ rel ] );
 		saveSnapshot( root, cfg, snap );
 
 		const kept = force ? [] : [ ...groups.local, ...groups.conflict, ...groups.unknown ];
@@ -817,10 +852,7 @@ export async function cmdSyncUp( cfg, root ) {
 	if ( ! roots.length ) {
 		throw new Error( 'Whitelist пуст — сначала project-init (слаги в sftp.json ignore).' );
 	}
-	const files = [];
-	for ( const rel of roots ) {
-		files.push( ...walkLocal( localOf( root, rel ), root ) );
-	}
+	const files = dropSources( root, roots.flatMap( ( rel ) => walkLocal( localOf( root, rel ), root ) ) );
 	await withClient( cfg, async ( api ) => {
 		for ( const rel of files ) {
 			await api.uploadFile( localOf( root, rel ), remoteOf( cfg, rel ) );
@@ -916,7 +948,7 @@ export async function cmdDeploy( cfg, root, yes, stage ) {
 		.filter( ( c ) => inRoots( c.rel ) );
 	// Ресурсы (стили, скрипты, сборка, шрифты, картинки) — раньше PHP и шаблонов: у посетителей не бывает разметки без стилей.
 	const asset = ( rel ) => /\.(css|js|mjs|map|woff2?|ttf|otf|eot|svg|png|jpe?g|gif|webp|avif|ico)$|\/build\//i.test( rel );
-	const toUpload = changes.filter( ( c ) => c.st !== 'D' ).map( ( c ) => c.rel ).sort( ( a, b ) => Number( asset( b ) ) - Number( asset( a ) ) );
+	const toUpload = dropSources( root, changes.filter( ( c ) => c.st !== 'D' ).map( ( c ) => c.rel ) ).sort( ( a, b ) => Number( asset( b ) ) - Number( asset( a ) ) );
 	const toRemove = changes.filter( ( c ) => c.st === 'D' ).map( ( c ) => c.rel );
 	const target = stage ? 'stage' : 'прод';
 	if ( ! toUpload.length && ! toRemove.length ) {

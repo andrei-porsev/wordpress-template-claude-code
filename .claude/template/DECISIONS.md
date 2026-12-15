@@ -532,10 +532,11 @@
 
 ## 014 — 2026-09-20 — `project.json` как единственный источник слагов
 
-- **Решение:** `project-base/project.json` (`stem`, `themes`, `plugins`, `muPlugins`, `blocks`, `scss`, `markup`); `gen-whitelist.mjs` пишет из него whitelist в `.gitignore` (между маркерами), `ignore` / `watcher` в `.vscode/sftp.json` и `includeItems` Live Sass (036). Хук `guard-paths` читает тот же файл.
+- **Решение:** `project-base/project.json` (`stem`, `themes`, `plugins`, `muPlugins`, `blocks`, `scss`, `sources`, `markup`); `gen-whitelist.mjs` пишет из него whitelist в `.gitignore` (между маркерами), `ignore` / `watcher` в `.vscode/sftp.json` и `includeItems` Live Sass (036). Хук `guard-paths` читает тот же файл.
 - **Причина:** раньше слаги подставлялись вручную в 3–4 места и расходились; второй плагин или блок означал правку всех мест.
-- **Следствие:** руками эти списки не правим. Добавился пакет — строка в `project.json` и запуск генератора.
+- **Следствие:** руками эти списки не правим. Добавился пакет — строка в `project.json` и запуск генератора. `sources` — исходники сборки: `sftp-sync.mjs` их не заливает и отличием не считает; общего списка «`src/` везде» нет — у части тем из `src/` работает сайт.
 - **Статус:** действует
+- **Изменено:** 2026-12-15 — поле `sources`: исходники, которых на сервере нет, засоряли сверку.
 
 ## 013 — 2026-09-20 — Агент — Claude Code, Cursor остаётся IDE
 

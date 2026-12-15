@@ -321,6 +321,9 @@ async function serverSection( root, configName, label ) {
 					say( `  ${ GROUP_TITLES[ k ] }: ${ groups[ k ].length }` );
 					groups[ k ].slice( 0, 10 ).forEach( ( i ) => say( `    ${ i.rel } — ${ KIND_TITLES[ i.kind ] || i.kind }` ) );
 				}
+				if ( groups.sources.length ) {
+					say( `  Исходники, на сервер не заливаются: ${ groups.sources.length }` );
+				}
 				if ( groups.remote.length ) {
 					say( '  → sync-down и отдельный коммит «sync: изменения с сервера (не мои)».' );
 				}
