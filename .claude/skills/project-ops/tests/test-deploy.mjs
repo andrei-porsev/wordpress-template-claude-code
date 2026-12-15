@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { deployStamp, lastDeployTag } from '../scripts/remote.mjs';
 
 const SCRIPT = join( dirname( fileURLToPath( import.meta.url ) ), '..', 'scripts', 'sftp-sync.mjs' );
 const base = join( tmpdir(), 'wp-template-test-deploy' );
@@ -83,6 +84,16 @@ put( proj, T + 'app.css', '.app{}\n' );
 commit( 'src' );
 r = run( 'deploy', '--yes' );
 check( '3а исходник не залит, остальное — да', r.code === 0 && /залито 1,/.test( r.out ) && read( remote, T + 'src/app.js' ) === null && read( remote, T + 'app.css' ) !== null, r.out );
+
+// 3б. Две выкатки в одну секунду — метки разные, последней считается вторая.
+const second = new Date( '2099-01-02T03:04:05Z' );
+const first = deployStamp( proj, second );
+sh( 'git', 'tag', `deploy-${ first }` );
+const next = deployStamp( proj, second );
+sh( 'git', 'tag', `deploy-${ next }` );
+check( '3б метка занята — с номером', first === '20990102-030405' && next === `${ first }-2`, `${ first } ${ next }` );
+check( '3б последний тег — второй', lastDeployTag( proj ) === `deploy-${ next }`, lastDeployTag( proj ) );
+sh( 'git', 'tag', '-d', `deploy-${ first }`, `deploy-${ next }` );
 
 // 4. Чужая правка на сервере — стоп.
 put( remote, T + 'b.css', '.b{color:red} /* клиент */\n' );

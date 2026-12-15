@@ -881,8 +881,21 @@ export function accessUrl( root, name ) {
 	return m ? m[ 0 ].replace( /\/+$/, '' ) : '';
 }
 
+const deployBackups = ( root ) => join( root, '.claude', '.state', 'backups', 'deploy' );
+
+// Метка выкатки (тег и папка бэкапа): время UTC до секунды; занята — с номером «-2», «-3».
+export function deployStamp( root, date = new Date() ) {
+	const base = date.toISOString().replace( /[-:]/g, '' ).replace( 'T', '-' ).slice( 0, 15 );
+	const busy = ( s ) => existsSync( join( deployBackups( root ), s ) ) || Boolean( git( root, 'tag', '--list', `deploy-${ s }` ) );
+	let stamp = base;
+	for ( let n = 2; busy( stamp ); n++ ) {
+		stamp = `${ base }-${ n }`;
+	}
+	return stamp;
+}
+
 export function lastDeployTag( root ) {
-	const tags = git( root, 'tag', '--list', 'deploy-*', '--sort=-creatordate' ).split( '\n' ).filter( Boolean );
+	const tags = git( root, 'tag', '--list', 'deploy-*', '--sort=-refname', '--sort=-creatordate' ).split( '\n' ).filter( Boolean );
 	if ( tags.length ) {
 		return tags[ 0 ];
 	}
@@ -985,8 +998,8 @@ export async function cmdDeploy( cfg, root, yes, stage ) {
 			return;
 		}
 
-		const stamp = new Date().toISOString().replace( /[-:]/g, '' ).replace( 'T', '-' ).slice( 0, 15 );
-		const backupDir = join( root, '.claude', '.state', 'backups', 'deploy', stamp );
+		const stamp = deployStamp( root );
+		const backupDir = join( deployBackups( root ), stamp );
 		const had = {};
 		for ( const rel of [ ...toUpload, ...toRemove ] ) {
 			had[ rel ] = await api.existsType( remoteOf( cfg, rel ) ) === 'file';
