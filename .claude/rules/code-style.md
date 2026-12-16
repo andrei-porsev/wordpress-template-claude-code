@@ -30,7 +30,7 @@ paths:
 - Отступы **табами**, `tabSize` 4: PHP, SCSS, JS, HTML.
 - PHP: WordPress Coding Standards, пробелы в скобках: `if ( $v )`, `foreach ( $a as $b )`.
 - Escape: `esc_html()`, `esc_attr()`, `esc_url()`, `wp_kses()`. i18n: `__()`, `esc_html__()` с text-domain проекта.
-- Картинки: `wp_get_attachment_image()`. Хуки вместо правок чужих плагинов/ядра.
+- Картинки: `wp_get_attachment_image()`; фото на фоне — тоже `img`, ниже первого экрана — `lazy` (правило `images`). Хуки вместо правок чужих плагинов/ядра.
 - JS: ES6+, `defer` при enqueue, Vanilla, если проект не на jQuery.
 - HTML5, семантика. Каркас секций — правило `markup-layout`.
 - Комментарии — на языке из профиля: `project-base/INDEX.md` → «Языки работы» → «Комментарии в коде» (прочерк — спросить один раз и записать).

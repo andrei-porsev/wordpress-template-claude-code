@@ -65,6 +65,7 @@ paths:
 
 - Только `(hover: hover) and (pointer: fine)`; на касании — нет.
 - `pointermove` пишет цель, `requestAnimationFrame` плавно догоняет (`lerp` 0.06–0.1); сдвиг — `transform: translate3d()`, сила слоя — из `data-{stem}-parallax`, не больше 20–30 px.
+- Картинка-слой — `img`, а не CSS-фон, больше своего блока на силу сдвига с каждой стороны; запас учесть при обрезке: `image-crop.mjs --shift` (правило `images`).
 - Вне экрана — не считать (`IntersectionObserver`); курсор ушёл с окна — плавный возврат в 0.
 
 ## Доступность и надёжность
