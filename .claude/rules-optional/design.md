@@ -75,7 +75,7 @@ paths:
 
 - Шрифты — локально в теме: `theme.json` → `fontFace` (FSE) или `@font-face` в SCSS (classic), WOFF2, `font-display: swap`. Google Fonts по CDN не подключать (GDPR, лишний запрос).
 - Не больше двух семейств; начертания — только используемые.
-- Картинки из макета — правило `images`: исходник целиком → замер видимой части → `image-crop.mjs` → WebP / AVIF. Фото — в медиатеку, декор и SVG — в тему; не ссылки на claude.ai или figma.com.
+- Картинки из макета — правило `images`: исходник целиком → замер видимой части → `image-crop.mjs` → WebP / AVIF. SVG — очистка и сравнение с растром (`svg.mjs`). Фото — в медиатеку, декор и SVG — в тему; не ссылки на claude.ai или figma.com.
   PNG из `psd.mjs export` — только исходник.
 
 ## Проверка
