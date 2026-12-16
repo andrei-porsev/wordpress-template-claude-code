@@ -301,11 +301,11 @@
 			"exclude": [
 				"scripts/tests"
 			],
-			"commit": "fc9f19d99ec868c690267eb457d82c90693ea998",
-			"tree": "8052e3b8e936d82f8ffd79de680e8b644ca17d54",
-			"hash": "4283e8329a12adc9",
+			"commit": "0bf07719b412086693192540fadcb6a25da4cea3",
+			"tree": "e2b22b022b688b287c8be1e990ce1d9476275ab2",
+			"hash": "2307076f42f7de16",
 			"accepted": "e40a8bcb39e0c994",
-			"updated": "2026-12-15"
+			"updated": "2026-12-16"
 		},
 		"impeccable": {
 			"source": "impeccable",
