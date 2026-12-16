@@ -1,7 +1,7 @@
 /**
  * SVG: очистка, сжатие и выбор формата по весу (решение 071, правило images).
  *   node .claude/skills/project-ops/scripts/svg.mjs <исходник.svg> --width <ширина на странице, px> [--out <файл.svg>] [--animate]
- * Сравнивается то, что скачает посетитель: SVG после gzip против PNG, JPEG и WebP той же картинки в двойной плотности.
+ * Сравнивается то, что скачает посетитель: SVG после gzip против сжатых PNG, JPEG и WebP той же картинки в двойной плотности.
  * --animate — SVG анимируется или красится из CSS: формат остаётся SVG при любом весе, id, классы и группы сохраняются.
  * Без --out — только сравнение. Исходник не меняется.
  */
@@ -207,7 +207,7 @@ async function main() {
 	const embedded = /<image\b[^>]*href\s*=\s*["']data:image\/(?!svg)/i.test( clean );
 
 	console.log( `SVG: ${ size( Buffer.byteLength( source ) ) } → ${ size( Buffer.byteLength( clean ) ) } после очистки, ${ size( gz ) } по сети (gzip)` );
-	console.log( `Растр ${ target } px: ${ Object.entries( rasters ).map( ( [ n, b ] ) => `${ n } ${ size( b.length ) }` ).join( ', ' ) }` );
+	console.log( `Растр после сжатия, ${ target } px: ${ Object.entries( rasters ).map( ( [ n, b ] ) => `${ n } ${ size( b.length ) }` ).join( ', ' ) }` );
 	if ( embedded ) {
 		console.log( 'ВНИМАНИЕ: внутри SVG растровая картинка — это фото в обёртке, масштаб и вес как у растра' );
 	}
