@@ -24,6 +24,7 @@
 			"Bash(node .claude/skills/project-ops/scripts/sftp-sync.mjs --stage test*)",
 			"Bash(node .claude/skills/project-ops/scripts/session-check.mjs*)",
 			"Bash(node .claude/skills/project-ops/scripts/shot-diff.mjs*)",
+			"Bash(node .claude/skills/project-ops/scripts/html-check.mjs*)",
 			"Bash(node .claude/skills/project-ops/scripts/psd.mjs*)",
 			"Bash(node .claude/skills/project-ops/scripts/recon.mjs*)",
 			"Bash(node .claude/skills/project-ops/scripts/connect-check.mjs*)",

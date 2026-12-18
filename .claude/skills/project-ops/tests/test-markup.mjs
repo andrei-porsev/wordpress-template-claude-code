@@ -12,6 +12,8 @@ const SCRIPT = join( dirname( fileURLToPath( import.meta.url ) ), '..', 'scripts
 const proj = join( tmpdir(), 'wp-template-test-markup' );
 rmSync( proj, { recursive: true, force: true } );
 mkdirSync( join( proj, 'project-base' ), { recursive: true } );
+// Личная папка — своя у теста: выбор способа валидатора и vnu.jar не с машины человека.
+process.env.WP_TEMPLATE_HOME = join( proj, '.home' );
 mkdirSync( join( proj, '.vscode' ), { recursive: true } );
 spawnSync( 'git', [ 'init', '-q' ], { cwd: proj } );
 
@@ -47,11 +49,18 @@ check( 'пустой host stage — отказ', r.code === 1 && /host пуст�
 r = run( 'deploy' );
 check( 'неизвестная команда — отказ', r.code === 1, r.out );
 
-// Невалидный HTML — стоп до соединения с сервером (host выдуманный: до заливки дойти не должно).
+// Валидатор: способ не выбран — пропуск с вопросом человеку; в CI (local, vnu.jar скачан) невалидный HTML — стоп до соединения (host выдуманный).
 write( '.vscode/sftp-stage.json', { host: 'stage.invalid', username: 'u', password: 'p', remotePath: '/', ignore: [] } );
 write( 'markup/index.html', '<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>t</title></head><body><p><div>x</div></p></body></html>' );
 r = run( 'publish' );
-check( 'ошибка валидатора — стоп до заливки', r.code === 1 && /Валидатор HTML \(W3C\)/.test( r.out ) && /markup\/index\.html/.test( r.out ), r.out );
+check( 'способ валидатора не выбран — пропуск и вопрос', /Валидатор HTML не запущен/.test( r.out ) && /Спросить человека/.test( r.out ), r.out );
+if ( process.env.CI ) {
+	const hc = join( dirname( SCRIPT ), 'html-check.mjs' );
+	spawnSync( process.execPath, [ hc, 'mode', 'local' ], { cwd: proj, env: process.env } );
+	spawnSync( process.execPath, [ hc, 'setup' ], { cwd: proj, env: process.env, timeout: 600000 } );
+	r = run( 'publish' );
+	check( 'ошибка валидатора — стоп до заливки', r.code === 1 && /Валидатор HTML \(W3C\)/.test( r.out ) && /markup\/index\.html/.test( r.out ), r.out );
+}
 
 rmSync( proj, { recursive: true, force: true } );
 console.log( fails ? `\nПровалено: ${ fails }` : '\nВсе проверки markup прошли' );

@@ -39,7 +39,7 @@ function lintScss( root, rels ) {
 	return r.status === 0 ? '' : `${ r.stdout || '' }${ r.stderr || '' }`.trim();
 }
 
-// Валидатор W3C по изменённым .html вёрстки (html-check.mjs). Отчёт или '' — ошибок нет; не запустился (нет vnu.jar / Java) — '' и предупреждение.
+// Валидатор W3C по изменённым .html вёрстки (html-check.mjs). Отчёт или '' — ошибок нет; не проверено (способ не выбран или не готов) — '' и вывод скрипта: агент спрашивает человека.
 function validateHtml( root, rels ) {
 	const html = rels.filter( ( r ) => r.endsWith( '.html' ) );
 	if ( ! html.length ) {
@@ -48,7 +48,7 @@ function validateHtml( root, rels ) {
 	const r = spawnSync( process.execPath, [ join( dirname( fileURLToPath( import.meta.url ) ), 'html-check.mjs' ), 'markup', ...html ], { cwd: root, encoding: 'utf8', timeout: 300000 } );
 	const out = `${ r.stdout || '' }${ r.stderr || '' }`.trim();
 	if ( r.status === 2 ) {
-		console.log( `Валидатор HTML не запустился — проверка пропущена: ${ out.split( '\n' )[ 0 ] }` );
+		console.log( `Валидатор HTML не запущен — проверка пропущена, заливка идёт.\n${ out }` );
 		return '';
 	}
 	return r.status === 0 ? '' : out;
