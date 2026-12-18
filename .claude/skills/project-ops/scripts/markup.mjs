@@ -4,11 +4,12 @@
  *   node .claude/skills/project-ops/scripts/markup.mjs publish [--all]   изменённое против снимка stage (--all — всё), затем ссылка
  *   node .claude/skills/project-ops/scripts/markup.mjs url               только ссылка и ответ сервера
  * На прод не заливает: работает только с sftp-stage.json. Пароль stage в вывод не попадает.
- * Перед заливкой — stylelint по изменённым SCSS вёрстки (ошибки — стоп), как хук post-edit для темы.
+ * Перед заливкой — stylelint по изменённым SCSS и валидатор W3C (html-check.mjs) по изменённым .html вёрстки: ошибки — стоп, как хук post-edit для темы.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 process.env.SFTP_CONFIG = 'sftp-stage.json';
 process.env.SSH_CONFIG = 'ssh-stage.json';
@@ -36,6 +37,21 @@ function lintScss( root, rels ) {
 	}
 	const r = spawnSync( process.execPath, [ bin, '--no-color', '--config', config, '--config-basedir', join( root, '.claude', 'skills', 'project-ops' ), ...scss ], { cwd: root, encoding: 'utf8', timeout: 120000 } );
 	return r.status === 0 ? '' : `${ r.stdout || '' }${ r.stderr || '' }`.trim();
+}
+
+// Валидатор W3C по изменённым .html вёрстки (html-check.mjs). Отчёт или '' — ошибок нет; не запустился (нет vnu.jar / Java) — '' и предупреждение.
+function validateHtml( root, rels ) {
+	const html = rels.filter( ( r ) => r.endsWith( '.html' ) );
+	if ( ! html.length ) {
+		return '';
+	}
+	const r = spawnSync( process.execPath, [ join( dirname( fileURLToPath( import.meta.url ) ), 'html-check.mjs' ), 'markup', ...html ], { cwd: root, encoding: 'utf8', timeout: 300000 } );
+	const out = `${ r.stdout || '' }${ r.stderr || '' }`.trim();
+	if ( r.status === 2 ) {
+		console.log( `Валидатор HTML не запустился — проверка пропущена: ${ out.split( '\n' )[ 0 ] }` );
+		return '';
+	}
+	return r.status === 0 ? '' : out;
 }
 
 async function check( url, auth ) {
@@ -69,6 +85,10 @@ try {
 		const lint = lintScss( root, changed );
 		if ( lint ) {
 			throw new Error( `stylelint — исправь до заливки (правила шаблона те же, что для темы):\n${ lint.split( '\n' ).slice( 0, 20 ).join( '\n' ) }` );
+		}
+		const invalid = validateHtml( root, changed );
+		if ( invalid ) {
+			throw new Error( `Валидатор HTML (W3C) — исправь до заливки:\n${ invalid.split( '\n' ).slice( 0, 30 ).join( '\n' ) }` );
 		}
 		if ( changed.length ) {
 			await cmdUpload( cfg, root, changed );

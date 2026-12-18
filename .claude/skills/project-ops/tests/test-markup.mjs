@@ -47,6 +47,12 @@ check( 'пустой host stage — отказ', r.code === 1 && /host пуст�
 r = run( 'deploy' );
 check( 'неизвестная команда — отказ', r.code === 1, r.out );
 
+// Невалидный HTML — стоп до соединения с сервером (host выдуманный: до заливки дойти не должно).
+write( '.vscode/sftp-stage.json', { host: 'stage.invalid', username: 'u', password: 'p', remotePath: '/', ignore: [] } );
+write( 'markup/index.html', '<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>t</title></head><body><p><div>x</div></p></body></html>' );
+r = run( 'publish' );
+check( 'ошибка валидатора — стоп до заливки', r.code === 1 && /Валидатор HTML \(W3C\)/.test( r.out ) && /markup\/index\.html/.test( r.out ), r.out );
+
 rmSync( proj, { recursive: true, force: true } );
 console.log( fails ? `\nПровалено: ${ fails }` : '\nВсе проверки markup прошли' );
 process.exit( fails ? 1 : 0 );
