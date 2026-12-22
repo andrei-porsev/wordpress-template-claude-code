@@ -58,6 +58,16 @@
 			"ref": "main",
 			"license": "MIT (скилл в корне репозитория; берём SKILL.md и LICENSE, служебное — exclude)"
 		},
+		"writing-ru": {
+			"repo": "https://github.com/YefimovNikita/writing-skills-ru.git",
+			"ref": "main",
+			"license": "MIT (берём copywriting-ru; его humanizer-ru — нет, вычитка — из источника humanizer-ru)"
+		},
+		"humanizer-ru": {
+			"repo": "https://github.com/smixs/humanizer-ru.git",
+			"ref": "main",
+			"license": "MIT (скилл в корне репозитория; берём SKILL.md, references и LICENSE; scripts, evals, knowledge — exclude)"
+		},
 		"gsap": {
 			"repo": "https://github.com/greensock/gsap-skills.git",
 			"ref": "main",
@@ -167,6 +177,9 @@
 			"source": "local"
 		},
 		"acf-blocks": {
+			"source": "local"
+		},
+		"site-text": {
 			"source": "local"
 		},
 		"classic-theme": {
@@ -369,6 +382,30 @@
 			"tree": "67d9a1b0b5cf42ed1f0a9221064df48c1279f414",
 			"hash": "bbf2f5722ac63728",
 			"updated": "2026-12-13"
+		},
+		"copywriting-ru": {
+			"source": "writing-ru",
+			"path": "skills/copywriting-ru",
+			"commit": "abb4d963ef4e669bfac767f8efa8a40d27bcd8e1",
+			"tree": "a6dc980aaa7c851357db7665783e7b8fe7e403ac",
+			"hash": "825bea0c63b5ba19",
+			"updated": "2026-12-22"
+		},
+		"humanizer-ru": {
+			"source": "humanizer-ru",
+			"path": ".",
+			"exclude": [
+				"scripts",
+				"evals",
+				"knowledge",
+				"banner.webp",
+				"CHANGELOG.md",
+				"README.md"
+			],
+			"commit": "ff990df404f78fb1a43fc574a725490bd1be8070",
+			"tree": "cd43fe15d30dc8ac8d6d8f7aaa05a7a161fb4c7a",
+			"hash": "cfe1c5fee24528ca",
+			"updated": "2026-12-22"
 		}
 	},
 	"stacks": {
@@ -499,10 +536,13 @@
 			"skills": [
 				"site-architecture",
 				"content-strategy",
+				"cro",
+				"site-text",
 				"copywriting",
 				"copy-editing",
 				"humanizer",
-				"cro"
+				"copywriting-ru",
+				"humanizer-ru"
 			],
 			"rules": [
 				"content"

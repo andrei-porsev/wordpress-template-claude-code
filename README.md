@@ -75,7 +75,8 @@ The template's own rules and docs are in Russian (the language I work in). Code 
 | `.claude/hooks/` | Guard and deploy hooks with a self-test (`selftest.mjs`) |
 | `.claude/skills/` | Core skills: `project-init`, `project-ops`, `project-structure`, `qa`, `howto`, `markup` |
 | `.claude/skills.json` | Skill stacks and pinned third-party skill versions — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) |
-| `.claude/skills-optional/` | The template's own optional skills (WooCommerce, ACF, classic theme, page builders) |
+| `.claude/skills-optional/` | The template's own optional skills (WooCommerce, ACF, classic theme, page builders, site copy) |
+| `.claude/agents/` | `text-critic` — independent critic for site copy, used by the `site-text` skill |
 | `.claude/template/` | Decisions log, version manifest, migrations |
 | `project-base/` | Project map, workflow, SCSS starter, templates for the design passport, content types and QA |
 

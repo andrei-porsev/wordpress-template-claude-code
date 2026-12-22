@@ -22,8 +22,10 @@ Each skill stays under its own license, as published by its authors:
 | `semantic-html` | [schalkneethling/claude-toolkit](https://github.com/schalkneethling/claude-toolkit) | MIT |
 | `good-css` | [vojtaholik/good-css](https://github.com/vojtaholik/good-css) | MIT |
 | `humanizer` | [blader/humanizer](https://github.com/blader/humanizer) | MIT |
+| `copywriting-ru` | [YefimovNikita/writing-skills-ru](https://github.com/YefimovNikita/writing-skills-ru) | MIT |
+| `humanizer-ru` | [smixs/humanizer-ru](https://github.com/smixs/humanizer-ru) | MIT |
 
-The skills `woocommerce`, `acf-blocks`, `classic-theme` and `page-builders` in `.claude/skills-optional/` are part of this repository (MIT).
+The skills `woocommerce`, `acf-blocks`, `classic-theme`, `page-builders` and `site-text` in `.claude/skills-optional/` are part of this repository (MIT).
 
 ## GSAP library
 
