@@ -301,11 +301,11 @@
 			"exclude": [
 				"scripts/tests"
 			],
-			"commit": "0bf07719b412086693192540fadcb6a25da4cea3",
-			"tree": "e2b22b022b688b287c8be1e990ce1d9476275ab2",
-			"hash": "2307076f42f7de16",
+			"commit": "08bf7cb659675b8a5a7957904bc36315f0f798fe",
+			"tree": "58574482ac4e7d589aaa5d26c339864e5d75ea56",
+			"hash": "e05b9c7efc05e6a1",
 			"accepted": "e40a8bcb39e0c994",
-			"updated": "2026-12-16"
+			"updated": "2026-12-22"
 		},
 		"impeccable": {
 			"source": "impeccable",
@@ -313,11 +313,11 @@
 			"exclude": [
 				"scripts"
 			],
-			"commit": "a5e851836e762f73cd00282c20e4311ac059303f",
-			"tree": "67e6a5e8f109735a98df4f3207bfb58061bd75e5",
-			"hash": "1169042904e7994d",
+			"commit": "863e10a921be9122f24ed11539c09cc093e3e1b6",
+			"tree": "40bd0aec7bd907e6c0d314f776c40ea8058ff81a",
+			"hash": "f1b8551977e222fd",
 			"accepted": "bbd4a5f151d2cbe8",
-			"updated": "2026-12-15"
+			"updated": "2026-12-22"
 		},
 		"semantic-html": {
 			"source": "schalkneethling",
@@ -354,10 +354,10 @@
 				"CHANGELOG.md",
 				"README.md"
 			],
-			"commit": "a7d8ee075f06e624024beac0d4485b179a5e16ab",
-			"tree": "795deba46f47cf02d0fa43def2da6db616ec78b1",
-			"hash": "6c5376a50183bc5d",
-			"updated": "2026-12-13"
+			"commit": "772ddef05eaca885ea74a24eb3ff56c96a200a3b",
+			"tree": "e10d48c129d048e29817c79ff46e0f28863ac934",
+			"hash": "e0d2f0a46a2eec90",
+			"updated": "2026-12-22"
 		},
 		"cro": {
 			"source": "marketing",
