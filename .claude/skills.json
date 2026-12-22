@@ -68,6 +68,16 @@
 			"ref": "main",
 			"license": "MIT (скилл в корне репозитория; берём SKILL.md, references и LICENSE; scripts, evals, knowledge — exclude)"
 		},
+		"humanizer-ua": {
+			"repo": "https://github.com/MADEVAL/humanizer-ua.git",
+			"ref": "main",
+			"license": "MIT (берём SKILL.md и references; scripts, agents — exclude)"
+		},
+		"humanizer-de": {
+			"repo": "https://github.com/marmbiz/humanizer-de.git",
+			"ref": "main",
+			"license": "MIT; references/patterns.md — CC BY-SA 4.0 (по материалам Википедии, см. NOTICE); скилл в корне репозитория, scripts и служебное — exclude"
+		},
 		"gsap": {
 			"repo": "https://github.com/greensock/gsap-skills.git",
 			"ref": "main",
@@ -406,6 +416,51 @@
 			"tree": "cd43fe15d30dc8ac8d6d8f7aaa05a7a161fb4c7a",
 			"hash": "cfe1c5fee24528ca",
 			"updated": "2026-12-22"
+		},
+		"humanizer-ua": {
+			"source": "humanizer-ua",
+			"path": "skills/humanizer-ua",
+			"exclude": [
+				"scripts",
+				"agents",
+				"edit-log.md"
+			],
+			"commit": "12347025cc94bcbd82134da4fe4e6e2b309216a0",
+			"tree": "0a0b48fe5afe16328ee03b717f438eeba3e524cd",
+			"hash": "d63db16bad59b4e7",
+			"updated": "2026-12-22"
+		},
+		"humanizer-de": {
+			"source": "humanizer-de",
+			"path": ".",
+			"exclude": [
+				".agents",
+				".claude-plugin",
+				".codex-plugin",
+				".gitattributes",
+				".github",
+				".gitignore",
+				"agents",
+				"assets",
+				"docs",
+				"evals",
+				"scripts",
+				"tests",
+				"CHANGELOG.md",
+				"CITATION.cff",
+				"CODE_OF_CONDUCT.md",
+				"CONTRIBUTING.md",
+				"Makefile",
+				"README.md",
+				"SECURITY.md",
+				"WARP.md",
+				"requirements-precise.txt",
+				"skills"
+			],
+			"commit": "0d6f4f9e93ae6475eb4a7a7b3b2da8687ff12158",
+			"tree": "bb7a338b4c88f563dfbfe6d008d593d22654f100",
+			"hash": "b33c39ac425396da",
+			"updated": "2026-12-22"
 		}
 	},
 	"stacks": {
@@ -542,7 +597,9 @@
 				"copy-editing",
 				"humanizer",
 				"copywriting-ru",
-				"humanizer-ru"
+				"humanizer-ru",
+				"humanizer-ua",
+				"humanizer-de"
 			],
 			"rules": [
 				"content"

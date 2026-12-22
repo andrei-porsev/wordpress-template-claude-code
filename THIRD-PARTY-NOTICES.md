@@ -24,6 +24,8 @@ Each skill stays under its own license, as published by its authors:
 | `humanizer` | [blader/humanizer](https://github.com/blader/humanizer) | MIT |
 | `copywriting-ru` | [YefimovNikita/writing-skills-ru](https://github.com/YefimovNikita/writing-skills-ru) | MIT |
 | `humanizer-ru` | [smixs/humanizer-ru](https://github.com/smixs/humanizer-ru) | MIT |
+| `humanizer-ua` | [MADEVAL/humanizer-ua](https://github.com/MADEVAL/humanizer-ua) | MIT |
+| `humanizer-de` | [marmbiz/humanizer-de](https://github.com/marmbiz/humanizer-de) | MIT; the pattern catalog (`references/patterns.md`) is adapted from Wikipedia, CC BY-SA 4.0 |
 
 The skills `woocommerce`, `acf-blocks`, `classic-theme`, `page-builders` and `site-text` in `.claude/skills-optional/` are part of this repository (MIT).
 
