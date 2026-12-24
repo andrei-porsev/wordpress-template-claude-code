@@ -1,7 +1,7 @@
 /**
  * Подключение к серверу: проверка ключа сервера (отпечаток запоминается при первом входе), лимит неудачных входов
- * (Fail2Ban блокирует IP после нескольких ошибок), проверка файла ключа, понятная диагностика ошибок.
- * Используют remote.mjs (SFTP), ssh-exec.mjs, connect-check.mjs. Состояние — .claude/.state/ (не в git).
+ * (Fail2Ban блокирует IP после нескольких ошибок), пауза после обрывов и таймаутов подряд, проверка файла ключа, понятная диагностика ошибок.
+ * Используют remote.mjs (SFTP), ssh-client.mjs, connect-check.mjs. Состояние — .claude/.state/ (не в git).
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -9,6 +9,8 @@ import { dirname, join } from 'node:path';
 
 const MAX_AUTH_FAILS = 2;
 const AUTH_LOCK_MS = 30 * 60 * 1000;
+const MAX_NET_FAILS = 2;
+const NET_LOCK_MS = 15 * 60 * 1000;
 
 function statePath( root, name ) {
 	return join( root, '.claude', '.state', name );
@@ -29,14 +31,22 @@ function writeState( root, name, data ) {
 }
 
 const hostId = ( cfg ) => `${ cfg.username }@${ cfg.host }:${ cfg.port || 22 }`;
+// Блокируют IP целиком, поэтому обрывы считаются на хост, без логина.
+const netId = ( cfg ) => `${ cfg.host }:${ cfg.port || 22 }`;
 
-// Перед входом: не было ли уже 2 неудачных подряд за последние 30 минут.
+// Перед входом: не было ли уже 2 неудачных входов подряд за 30 минут или 2 обрывов подряд за 15 минут.
 export function assertAuthAllowed( root, cfg ) {
 	const st = readState( root, 'auth-fails.json' )[ hostId( cfg ) ];
 	if ( st && st.count >= MAX_AUTH_FAILS && Date.now() - st.last < AUTH_LOCK_MS ) {
 		const left = Math.ceil( ( AUTH_LOCK_MS - ( Date.now() - st.last ) ) / 60000 );
 		throw new Error( `Стоп: ${ st.count } неудачных входа подряд на ${ cfg.host } — ещё попытка может заблокировать IP (Fail2Ban). ` +
 			`Сначала разобраться с доступом (connect-check.mjs, access.md → «Диагностика»); повтор через ${ left } мин или connect-check.mjs --reset-auth.` );
+	}
+	const net = readState( root, 'net-fails.json' )[ netId( cfg ) ];
+	if ( net && net.count >= MAX_NET_FAILS && Date.now() - net.last < NET_LOCK_MS ) {
+		const left = Math.ceil( ( NET_LOCK_MS - ( Date.now() - net.last ) ) / 60000 );
+		throw new Error( `Стоп: ${ net.count } раза подряд нет связи с ${ cfg.host } (таймаут, обрыв или отказ) — похоже, хостинг заблокировал IP, повторы продлевают блокировку. ` +
+			`Проверить блокировки в панели хостинга (Fail2Ban, фаервол), адрес и порт; повтор через ${ left } мин или connect-check.mjs --reset-auth.` );
 	}
 }
 
@@ -49,6 +59,28 @@ export function recordAuth( root, cfg, ok ) {
 		all[ id ] = { count: ( all[ id ]?.count || 0 ) + 1, last: Date.now() };
 	}
 	writeState( root, 'auth-fails.json', all );
+	clearNet( root, cfg );
+}
+
+function clearNet( root, cfg ) {
+	const all = readState( root, 'net-fails.json' );
+	if ( all[ netId( cfg ) ] ) {
+		delete all[ netId( cfg ) ];
+		writeState( root, 'net-fails.json', all );
+	}
+}
+
+// Неудачное подключение: отказ во входе и потеря связи считаются отдельно, прочие ошибки — нет.
+export function recordFailure( root, cfg, err ) {
+	if ( isAuthError( err ) ) {
+		recordAuth( root, cfg, false );
+	} else if ( isNetError( err ) ) {
+		const all = readState( root, 'net-fails.json' );
+		const prev = all[ netId( cfg ) ];
+		const recent = prev && Date.now() - prev.last < NET_LOCK_MS;
+		all[ netId( cfg ) ] = { count: ( recent ? prev.count : 0 ) + 1, last: Date.now() };
+		writeState( root, 'net-fails.json', all );
+	}
 }
 
 export function resetAuth( root, cfg ) {
@@ -57,6 +89,11 @@ export function resetAuth( root, cfg ) {
 
 export function isAuthError( err ) {
 	return /authentication methods failed|Authentication failed|Permission denied|530 /i.test( String( err?.message || err ) );
+}
+
+// Так выглядит блокировка IP: молчание, обрыв, отказ порта (REJECT у Fail2Ban), 421 у FTP — слишком много соединений.
+export function isNetError( err ) {
+	return /ETIMEDOUT|timed out|Timeout|ECONNRESET|ECONNREFUSED|ECONNABORTED|EPIPE|Connection lost|handshake failed|FIN packet|socket disconnected|^421 /i.test( String( err?.message || err ) );
 }
 
 /*

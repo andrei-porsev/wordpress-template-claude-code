@@ -5,7 +5,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assertAuthAllowed, checkKeyFile, diagnose, forgetHost, hostVerifier, recordAuth, resetAuth } from '../scripts/connect.mjs';
+import { assertAuthAllowed, checkKeyFile, diagnose, forgetHost, hostVerifier, recordAuth, recordFailure, resetAuth } from '../scripts/connect.mjs';
 
 const root = join( tmpdir(), 'wp-template-test-connect' );
 rmSync( root, { recursive: true, force: true } );
@@ -38,6 +38,33 @@ check( 'после сброса — можно', ! throws( () => assertAuthAllow
 recordAuth( root, cfg, false );
 recordAuth( root, cfg, true );
 check( 'успешный вход обнуляет счётчик', ! throws( () => { recordAuth( root, cfg, false ); assertAuthAllowed( root, cfg ); } ) );
+resetAuth( root, cfg );
+
+// Обрывы и таймауты подряд: так выглядит блокировка IP.
+const lost = new Error( 'Timed out while waiting for handshake' );
+recordFailure( root, cfg, lost );
+check( 'после 1 таймаута — ещё можно', ! throws( () => assertAuthAllowed( root, cfg ) ) );
+recordFailure( root, cfg, new Error( 'read ECONNRESET' ) );
+check( 'после таймаута и обрыва подряд — стоп', throws( () => assertAuthAllowed( root, cfg ) ) );
+check( 'стоп действует и для другого логина на том же хосте', throws( () => assertAuthAllowed( root, { ...cfg, username: 'other' } ) ) );
+check( 'другой хост не затронут обрывами', ! throws( () => assertAuthAllowed( root, { ...cfg, host: 'other.test' } ) ) );
+resetAuth( root, cfg );
+check( 'после сброса обрывов — можно', ! throws( () => assertAuthAllowed( root, cfg ) ) );
+recordFailure( root, cfg, lost );
+recordAuth( root, cfg, true );
+recordFailure( root, cfg, lost );
+check( 'успешный вход обнуляет обрывы', ! throws( () => assertAuthAllowed( root, cfg ) ) );
+resetAuth( root, cfg );
+const old = { 'example.test:22': { count: 2, last: Date.now() - 16 * 60 * 1000 } };
+writeFileSync( join( root, '.claude', '.state', 'net-fails.json' ), JSON.stringify( old ) );
+check( 'через 15 минут — можно', ! throws( () => assertAuthAllowed( root, cfg ) ) );
+resetAuth( root, cfg );
+recordFailure( root, cfg, new Error( 'getaddrinfo ENOTFOUND x' ) );
+recordFailure( root, cfg, new Error( 'getaddrinfo ENOTFOUND x' ) );
+check( 'опечатка в адресе — не обрыв', ! throws( () => assertAuthAllowed( root, cfg ) ) );
+recordFailure( root, cfg, new Error( 'All configured authentication methods failed' ) );
+recordFailure( root, cfg, new Error( 'All configured authentication methods failed' ) );
+check( 'отказ во входе считается отдельно', throws( () => assertAuthAllowed( root, cfg ) ) );
 resetAuth( root, cfg );
 
 // Файл ключа.

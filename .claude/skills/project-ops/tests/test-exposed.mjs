@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { classify, findCommand, parseFind } from '../scripts/exposed.mjs';
+import { classify, findCommand, parseFind, walkSite } from '../scripts/exposed.mjs';
 
 const SCRIPT = join( dirname( fileURLToPath( import.meta.url ) ), '..', 'scripts', 'recon.mjs' );
 const base = join( tmpdir(), 'wp-template-test-exposed' );
@@ -74,11 +74,24 @@ for ( let i = 0; i < 12; i++ ) {
 }
 let mode = 'normal';
 let sawAuth = false;
+let active = 0;
+let maxActive = 0;
+let served = 0;
 const bigReads = [];
 const server = createServer( ( req, res ) => {
 	const path = decodeURIComponent( new URL( req.url, 'http://x' ).pathname );
 	sawAuth ||= Boolean( req.headers.authorization || req.headers.cookie );
 	const send = ( code, type, body = '', more = {} ) => res.writeHead( code, { 'content-type': type, ...more } ).end( body );
+	served++;
+	maxActive = Math.max( maxActive, ++active );
+	res.on( 'close', () => active-- );
+	// Защита сайта: после 5 запросов отвечает 403 на всё.
+	if ( mode === 'ban' && served > 5 ) {
+		return send( 403, 'text/html' );
+	}
+	if ( mode === 'busy' && served > 5 ) {
+		return send( 429, 'text/html' );
+	}
 	if ( mode === 'auth' ) {
 		return send( 401, 'text/html' );
 	}
@@ -109,7 +122,7 @@ put( proj, '.vscode/sftp.json', JSON.stringify( { protocol: 'local', remotePath:
 put( proj, 'ACCESS.md', `- Публичный URL: http://127.0.0.1:${ server.address().port }\n` );
 
 const run = ( report = 'exposed-local.json' ) => new Promise( ( done ) => {
-	const p = spawn( process.execPath, [ SCRIPT, '--exposed' ], { cwd: proj } );
+	const p = spawn( process.execPath, [ SCRIPT, '--exposed', '--pause=5' ], { cwd: proj } );
 	let text = '';
 	p.stdout.on( 'data', ( d ) => ( text += d ) );
 	p.stderr.on( 'data', ( d ) => ( text += d ) );
@@ -131,6 +144,21 @@ check( 'итог 🔴', /Итог: 🔴/.test( a.text ) && a.code === 0 );
 check( 'пароль и cookies не отправлены', ! sawAuth );
 check( 'файлы целиком не запрашивались', bigReads.length === 0 );
 
+check( 'запросы идут по одному', maxActive === 1 );
+check( 'обычный 403 на папку копий не останавливает проверку', ! a.json.stopped );
+
+mode = 'ban';
+served = 0;
+const ban = await run();
+check( 'блокировка посреди проверки: остановка и НЕПОЛНАЯ', ban.json.stopped && ban.json.partial.some( ( p ) => /остановлена/.test( p ) ) );
+check( 'ответы блокировки не записаны в «закрыто»', ban.json.closed.length === 0 && ban.json.unknown.length > 0 );
+check( `после блокировки запросов мало (${ served })`, served < 25 );
+
+mode = 'busy';
+served = 0;
+const busy = await run();
+check( `429 — остановка (${ served } запросов)`, busy.json.stopped && served < 15 );
+
 mode = 'soft404';
 const b = await run();
 check( 'ответ 200 на любой адрес — нет ложных находок', b.json.open.length === a.json.open.length );
@@ -149,9 +177,25 @@ put( proj, '.vscode/ssh.json', '{}' );
 const e = await run( 'exposed-prod.json' );
 check( 'без доступа к серверу: типовые адреса и пометка', has( e.json.open, 'debug.log' ) && /только типовые адреса/.test( e.text ) );
 
+// Обход без find: темп по протоколу, node_modules назван.
+for ( const [ protocol, want ] of [ [ 'ftp', 1 ], [ 'sftp', 4 ] ] ) {
+	let now = 0;
+	let top = 0;
+	const dirs = { '/site': [ 'a', 'b', 'c', 'd', 'e', 'f', 'node_modules' ] };
+	const walked = await walkSite( {
+		async list( path ) {
+			top = Math.max( top, ++now );
+			await new Promise( ( r ) => setTimeout( r, 5 ) );
+			now--;
+			return ( dirs[ path ] || [] ).map( ( name ) => ( { name, type: 'd' } ) );
+		},
+	}, { protocol, remotePath: '/site' } );
+	check( `обход ${ protocol }: запросов сразу — ${ want }`, top === want && walked.complete && walked.skipped.join() === 'node_modules' );
+}
+
 server.close();
 if ( fails ) {
-	console.log( a.text, b.text, c.text, d.text, e.text );
+	console.log( a.text, ban.text, busy.text, b.text, c.text, d.text, e.text );
 }
 console.log( fails ? `ПРОВАЛЕНО: ${ fails }` : 'Все проверки exposed прошли' );
 process.exit( fails ? 1 : 0 );

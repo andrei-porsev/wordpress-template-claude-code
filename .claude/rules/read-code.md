@@ -20,6 +20,9 @@
 | Найти файл по имени | Glob |
 | Построить / обновить карту | skill `project-structure` (тот же Grep) |
 
+`node_modules` не читать и не обходить: Grep с `glob` заходит туда, несмотря на `.gitignore`, — добавлять исключение: `glob: "*.php !**/node_modules/**"`
+(без `glob` папка пропускается сама). В `Bash` — `--exclude-dir=node_modules`. Нужна одна библиотека — путь прямо к ней.
+
 ## Не делать
 
 - PHP / Node / Python-парсер, AST, `token_get_all`, php-parser

@@ -20,9 +20,11 @@ node .claude/skills/project-ops/scripts/recon.mjs [--stage] [--deep]
 - **Окружение:** веб-сервер, PHP, CDN, кеш (по заголовкам), плагины кеша (по списку плагинов → `ACCESS.md` → «Кеш сайта», `project-ops` → `cache.md`), drop-in кеша, `debug.log` (размер, Fatal, Warning), автообновления — метки VCS (`.git`, `.svn`, `.hg`, `.bzr`, файл или папка) в корне сайта и в папках выше: с WP 7.2 любая такая метка выключает все автообновления, даже безопасности; на проде — сказать пользователю, убирает человек. `recon.mjs --env-table` — прод / stage / локально рядом, отличия жирным.
 
 Итог 🟢 / 🟡 / 🔴 с причинами и `.claude/.state/reports/recon-<прод|stage|local>.json` — из него агент пишет `security-check.md` и `audit.md`.
-**«НЕ проверено»** в итоге (пустой список файлов, нечитаемое ядро) — это не «чисто»: назвать пользователю.
+`node_modules` не обходится: папки на сервере названы в итоге как непроверенные; в `wp-admin` / `wp-includes` такая папка — 🔴. PHP в `uploads` ищется везде.
+Вся разведка — одно соединение SSH; связь прервалась — непройденное помечено (решение 074).
+**«НЕ проверено»** в итоге (пустой список файлов, нечитаемое ядро, обрыв SSH) — это не «чисто»: назвать пользователю.
 Сайт за паролем (HTTP 401) — `httpAuth` в конфиге (`sftp.md`), иначе проверка сайта и активной темы его не видит.
-**Открытые файлы** — вторым запуском, сразу после: `recon.mjs --exposed [--stage]` — копии, дампы, логи, конфиги, которые отдаются по прямой ссылке (файлы не скачивает).
+**Открытые файлы** — вторым запуском, сразу после: `recon.mjs --exposed [--stage]` — копии, дампы, логи, конфиги, которые отдаются по прямой ссылке (файлы не скачивает; запросы по одному с паузой, до пары минут).
 Открыта копия, дамп или конфиг — 🔴 для клиента, но не признак заражения: сообщить пользователю сразу, порядок — skill `qa` → `s-exposed.md` → «Что делать человеку»; скачивание кода не останавливает.
 Итог — в `security-check.md`: папка и вид файла, без полных имён.
 
@@ -63,7 +65,7 @@ ls wp-content/mu-plugins
 | ядро совпадает с оригиналом | `wp core verify-checksums` | — |
 | плагины совпадают | `wp plugin verify-checksums --all` | — |
 | PHP в `uploads` (их там быть не должно) | `grep -rl --include='*.php' '' wp-content/uploads` | — |
-| вредоносные шаблоны | `grep -rlE "eval\(base64_decode|gzinflate\(|str_rot13\(|assert\(\\\$_(POST|GET|REQUEST)" wp-content` | — |
+| вредоносные шаблоны | `grep -rlE "eval\(base64_decode|gzinflate\(|str_rot13\(|assert\(\\\$_(POST|GET|REQUEST)" --exclude-dir=node_modules wp-content` | — |
 | лишние администраторы | `wp user list --role=administrator --fields=user_login,user_registered` | — |
 | подмена адреса | `wp option get siteurl`, `wp option get home` | главная в браузере |
 | тайники | `ls -la wp-content/mu-plugins`, `ls -la wp-content` (drop-in: `object-cache.php`, `advanced-cache.php`, `db.php`), `cat .htaccess` | — |

@@ -9,7 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { assertAuthAllowed, checkKeyFile, diagnose, hostKeyError, hostVerifier, isAuthError, recordAuth } from './connect.mjs';
+import { execOn, loadSshConfig, openSsh, shQuote, SSH_PROBE } from './ssh-client.mjs';
 
 // --stage: конфиг sftp-stage.json / ssh-stage.json вместо боевого.
 if ( process.argv.includes( '--stage' ) ) {
@@ -37,170 +37,41 @@ function ensureDeps() {
 	);
 }
 
-function readJson( path ) {
-	if ( ! existsSync( path ) ) {
-		return {};
-	}
-	let raw = JSON.parse( readFileSync( path, 'utf8' ) );
-	if ( Array.isArray( raw ) ) {
-		raw = raw[ 0 ] || {};
-	}
-	return raw;
-}
-
-function pick( ...vals ) {
-	for ( const v of vals ) {
-		if ( v !== undefined && v !== null && String( v ).trim() !== '' ) {
-			return v;
+async function execRemote( root, cfg, command, input = null ) {
+	const conn = await openSsh( root, cfg );
+	try {
+		const r = await execOn( conn, cfg, command, { input } );
+		r.out && process.stdout.write( r.out );
+		r.err && process.stderr.write( r.err );
+		if ( r.code ) {
+			throw new Error( `exit ${ r.code }` );
 		}
+		return r.out;
+	} finally {
+		conn.end();
 	}
-	return '';
-}
-
-function loadConfig( root ) {
-	const ssh = readJson( join( root, '.vscode', process.env.SSH_CONFIG || 'ssh.json' ) );
-	const sftp = readJson( join( root, '.vscode', process.env.SFTP_CONFIG || 'sftp.json' ) );
-	const cfg = {
-		host: pick( ssh.host, sftp.host ),
-		port: Number( pick( ssh.port, sftp.port, 22 ) ),
-		username: pick( ssh.username, sftp.username ),
-		password: pick( ssh.password, sftp.password ),
-		privateKeyPath: pick( ssh.privateKeyPath, sftp.privateKeyPath ),
-		passphrase: pick( ssh.passphrase, sftp.passphrase ),
-		cwd: pick( ssh.cwd, sftp.remotePath, '/' ),
-		wpCli: pick( ssh.wpCli, 'wp' ),
-		readyTimeout: Number( pick( ssh.connectTimeout, sftp.connectTimeout, 20000 ) ),
-	};
-	if ( ! cfg.host ) {
-		throw new Error( 'Нет host — заполни .vscode/ssh.json или sftp.json и ACCESS.md.' );
-	}
-	if ( ! cfg.username ) {
-		throw new Error( 'Нет username — заполни ssh.json / sftp.json.' );
-	}
-	if ( ! cfg.password && ! cfg.privateKeyPath ) {
-		throw new Error( 'Нет password и нет privateKeyPath.' );
-	}
-	return cfg;
-}
-
-function authOpts( cfg ) {
-	const opts = {
-		host: cfg.host,
-		port: cfg.port,
-		username: cfg.username,
-		readyTimeout: cfg.readyTimeout,
-	};
-	if ( cfg.privateKeyPath ) {
-		opts.privateKey = readFileSync( cfg.privateKeyPath );
-		if ( cfg.passphrase ) {
-			opts.passphrase = cfg.passphrase;
-		}
-	} else {
-		opts.password = cfg.password;
-	}
-	return opts;
-}
-
-function shQuote( s ) {
-	return `'${ String( s ).replace( /'/g, `'\\''` ) }'`;
-}
-
-function execRemote( root, cfg, command, Client, input = null ) {
-	const keyProblem = checkKeyFile( cfg );
-	if ( keyProblem ) {
-		return Promise.reject( new Error( keyProblem ) );
-	}
-	assertAuthAllowed( root, cfg );
-	const hk = {};
-	return new Promise( ( resolve, reject ) => {
-		const conn = new Client();
-		conn.on( 'ready', () => {
-			recordAuth( root, cfg, true );
-			const full = `cd ${ shQuote( cfg.cwd ) } && ${ command }`;
-			conn.exec( full, ( err, stream ) => {
-				if ( err ) {
-					conn.end();
-					reject( err );
-					return;
-				}
-				let out = '';
-				let errOut = '';
-				stream.on( 'data', ( d ) => {
-					out += d;
-				} );
-				stream.stderr.on( 'data', ( d ) => {
-					errOut += d;
-				} );
-				if ( input ) {
-					stream.end( input );
-				}
-				stream.on( 'close', ( code ) => {
-					conn.end();
-					if ( out ) {
-						process.stdout.write( out );
-					}
-					if ( errOut ) {
-						process.stderr.write( errOut );
-					}
-					if ( code ) {
-						reject( new Error( `exit ${ code }` ) );
-					} else {
-						resolve( out );
-					}
-				} );
-			} );
-		} );
-		conn.on( 'error', ( e ) => {
-			if ( hk.hostKeyChanged ) {
-				reject( hostKeyError( cfg, hk ) );
-				return;
-			}
-			if ( isAuthError( e ) ) {
-				recordAuth( root, cfg, false );
-			}
-			const why = diagnose( e, cfg );
-			reject( new Error( why ? `${ e.message } — ${ why }` : e.message ) );
-		} );
-		conn.connect( { ...authOpts( cfg ), hostVerifier: hostVerifier( root, cfg, hk ) } );
-	} );
 }
 
 // Локальный файл по SFTP в каталог на сервере (относительно cwd), каталог создаётся.
-function sftpPut( root, cfg, Client, local, dir, name ) {
-	assertAuthAllowed( root, cfg );
-	const hk = {};
+async function sftpPut( root, cfg, local, dir, name ) {
 	const base = `${ cfg.cwd.replace( /\/+$/, '' ) }/${ dir }`;
-	return new Promise( ( resolve, reject ) => {
-		const conn = new Client();
-		conn.on( 'ready', () => {
-			recordAuth( root, cfg, true );
+	const conn = await openSsh( root, cfg );
+	try {
+		await new Promise( ( resolve, reject ) => {
+			conn.on( 'error', reject );
 			conn.sftp( ( err, sftp ) => {
 				if ( err ) {
-					conn.end();
 					reject( err );
 					return;
 				}
 				sftp.mkdir( base, () => {
-					sftp.fastPut( local, `${ base }/${ name }`, ( e ) => {
-						conn.end();
-						e ? reject( e ) : resolve();
-					} );
+					sftp.fastPut( local, `${ base }/${ name }`, ( e ) => ( e ? reject( e ) : resolve() ) );
 				} );
 			} );
 		} );
-		conn.on( 'error', ( e ) => {
-			if ( hk.hostKeyChanged ) {
-				reject( hostKeyError( cfg, hk ) );
-				return;
-			}
-			if ( isAuthError( e ) ) {
-				recordAuth( root, cfg, false );
-			}
-			const why = diagnose( e, cfg );
-			reject( new Error( why ? `${ e.message } — ${ why }` : e.message ) );
-		} );
-		conn.connect( { ...authOpts( cfg ), hostVerifier: hostVerifier( root, cfg, hk ) } );
-	} );
+	} finally {
+		conn.end();
+	}
 }
 
 // Дампы БД — на уровень выше каталога сайта: по HTTP недоступны.
@@ -300,21 +171,16 @@ function parseArgs( argv, root ) {
 
 try {
 	ensureDeps();
-	const { Client } = await import( 'ssh2' );
 	const root = repoRoot();
 	const args = parseArgs( process.argv, root );
 	const input = args.stdin ? readStdinFile( args.stdin, root ) : null;
-	const cfg = loadConfig( root );
+	const cfg = loadSshConfig( root );
 	if ( args.mode === 'test' ) {
-		const probe = [
-			'pwd',
-			`if command -v ${ cfg.wpCli } >/dev/null 2>&1; then echo WP-CLI:yes; ${ cfg.wpCli } --info | head -n 5; else echo WP-CLI:no; fi`,
-		].join( '; ' );
-		await execRemote( root, cfg, probe, Client );
+		await execRemote( root, cfg, SSH_PROBE( cfg ) );
 		console.log( 'OK', cfg.host, cfg.cwd );
 	} else if ( args.mode === 'dump' ) {
 		// umask 077: каталог 700 и файл 600 — в дампе хеши паролей пользователей.
-		await execRemote( root, cfg, `umask 077 && mkdir -p ${ DUMP_DIR } && wp db export ${ shQuote( args.file ) } --quiet && ls -l ${ shQuote( args.file ) }`, Client );
+		await execRemote( root, cfg, `umask 077 && mkdir -p ${ DUMP_DIR } && wp db export ${ shQuote( args.file ) } --quiet && ls -l ${ shQuote( args.file ) }` );
 		console.log( 'DUMP', args.file );
 	} else if ( args.mode === 'media' ) {
 		const jpeg = await photoAsJpeg( args.path );
@@ -323,14 +189,14 @@ try {
 			args.path = jpeg;
 			args.name = args.name.replace( /\.png$/i, '.jpg' );
 		}
-		await sftpPut( root, cfg, Client, args.path, MEDIA_TMP, args.name );
+		await sftpPut( root, cfg, args.path, MEDIA_TMP, args.name );
 		const tmp = `${ MEDIA_TMP }/${ args.name }`;
 		const flags = [ args.title && `--title=${ shQuote( args.title ) }`, args.alt && `--alt=${ shQuote( args.alt ) }` ].filter( Boolean ).join( ' ' );
 		// Временный файл удаляется и при ошибке импорта; код выхода — от импорта.
-		const out = await execRemote( root, cfg, `wp media import ${ shQuote( tmp ) } ${ flags } --porcelain; s=$?; rm -f ${ shQuote( tmp ) }; exit $s`, Client );
+		const out = await execRemote( root, cfg, `wp media import ${ shQuote( tmp ) } ${ flags } --porcelain; s=$?; rm -f ${ shQuote( tmp ) }; exit $s` );
 		console.log( 'MEDIA', ( out.match( /^\d+/m ) || [ '?' ] )[ 0 ], args.name );
 	} else {
-		await execRemote( root, cfg, args.cmd, Client, input );
+		await execRemote( root, cfg, args.cmd, input );
 	}
 } catch ( err ) {
 	const msg = err instanceof Error ? err.message : String( err );

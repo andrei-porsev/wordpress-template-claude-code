@@ -17,7 +17,7 @@ import {
 import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { assertAuthAllowed, checkKeyFile, diagnose, hostKeyError, hostVerifier, isAuthError, recordAuth } from './connect.mjs';
+import { assertAuthAllowed, checkKeyFile, diagnose, hostKeyError, hostVerifier, recordAuth, recordFailure } from './connect.mjs';
 import { parseJsonc } from './jsonc.mjs';
 
 export const skillDir = resolve( dirname( fileURLToPath( import.meta.url ) ), '..' );
@@ -276,9 +276,7 @@ export async function withSftp( cfg, fn ) {
 		if ( hk.hostKeyChanged ) {
 			throw hostKeyError( cfg, hk );
 		}
-		if ( isAuthError( e ) ) {
-			recordAuth( root, cfg, false );
-		}
+		recordFailure( root, cfg, e );
 		const why = diagnose( e, cfg );
 		throw new Error( why ? `${ e.message } — ${ why }` : e.message );
 	}
@@ -344,9 +342,7 @@ export async function withFtp( cfg, fn ) {
 		recordAuth( root, cfg, true );
 	} catch ( e ) {
 		client.close();
-		if ( isAuthError( e ) ) {
-			recordAuth( root, cfg, false );
-		}
+		recordFailure( root, cfg, e );
 		const why = diagnose( e, { ...cfg, port: cfg.port || 21 } );
 		throw new Error( why ? `${ e.message } — ${ why }` : e.message );
 	}
@@ -449,6 +445,11 @@ export async function withLocal( cfg, fn ) {
 
 export function isFtp( cfg ) {
 	return cfg.protocol === 'ftp' || cfg.protocol === 'ftps';
+}
+
+// Сколько запросов вести сразу: у FTP соединение держит один, у SFTP больше 4 хостинг может принять за атаку.
+export function parallelOf( cfg ) {
+	return isFtp( cfg ) ? 1 : 4;
 }
 
 export function withClient( cfg, fn ) {

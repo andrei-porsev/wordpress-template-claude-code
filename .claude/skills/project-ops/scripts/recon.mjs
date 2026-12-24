@@ -1,23 +1,23 @@
 /**
  * Разведка и полная проверка безопасности сайта (project-init → recon.md). Только чтение сервера.
  *   node .claude/skills/project-ops/scripts/recon.mjs [--stage] [--deep]   — разведка, целостность, окружение
- *   node .claude/skills/project-ops/scripts/recon.mjs --exposed [--stage] [--url=<адрес>] — копии, дампы, логи, открытые по прямой ссылке (exposed.mjs)
+ *   node .claude/skills/project-ops/scripts/recon.mjs --exposed [--stage] [--url=<адрес>] [--pause=<мс>] — копии, дампы, логи, открытые по прямой ссылке (exposed.mjs)
  *   node .claude/skills/project-ops/scripts/recon.mjs --env-table          — окружения прод / stage / локально рядом
  * Пишет .claude/.state/reports/recon-<конфиг>.json (основа security-check.md и audit.md) и env-<конфиг>.json.
  * --deep — сверка всех файлов плагинов с wordpress.org (долго: качает файлы).
+ * SSH — одно соединение на весь запуск; node_modules не обходится, найденные папки — в отчёте.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, relative } from 'node:path';
 import { checkExposed, exposedReport, findCommand, parseFind, walkSite } from './exposed.mjs';
-import { ensureDeps, entryType, httpGet, loadConfig, remoteOf, repoRoot, withClient } from './remote.mjs';
+import { ensureDeps, entryType, httpGet, loadConfig, parallelOf, remoteOf, repoRoot, withClient } from './remote.mjs';
 import {
 	checkCoreKeyFiles, coreChecksums, DEV_ROOT_HINT, DROP_INS, htaccessFindings, MALWARE_GREP, md5, pluginChecksums,
 	rootDevFiles, rootExtraPhp, scanMalware, splitMuPlugins, splitUploadPhp, tarBin, uploadsPhpBySftp, vcsAbove, VCS_HINT, wporgInfo,
 } from './security.mjs';
+import { execOn, loadSshConfig, openSsh, SSH_PROBE } from './ssh-client.mjs';
 
-const scriptsDir = dirname( fileURLToPath( import.meta.url ) );
 const argv = process.argv.slice( 2 );
 const isStage = argv.includes( '--stage' );
 const deep = argv.includes( '--deep' );
@@ -47,20 +47,24 @@ async function pool( items, limit, fn ) {
  * Списки файлов и md5 на сервере: по SSH — одной командой на дерево (быстро), без SSH — SFTP параллельно.
  * Пути — от корня сайта.
  */
+const NO_MODULES = '-type d -name node_modules -prune -o';
 const quote = ( s ) => `'${ String( s ).replace( /'/g, "'\\''" ) }'`;
 
-function makeTree( api, cfg, root, viaSsh ) {
-	const sshLines = ( cmd ) => ssh( root, cmd ).text.split( '\n' ).map( ( l ) => l.trim() ).filter( Boolean );
+async function makeTree( api, cfg, root, viaSsh ) {
+	const skipped = new Set();
+	const parallel = parallelOf( cfg );
+	const sshLines = async ( cmd ) => ( await ssh( root, cmd ) ).text.split( '\n' ).map( ( l ) => l.trim() ).filter( Boolean );
 	// Урезанная оболочка (chroot Plesk, shared-хостинг) бывает без find и md5sum — проверить один раз.
-	const tools = viaSsh ? sshLines( 'command -v find md5sum ls' ).join( ' ' ) : '';
+	const tools = viaSsh ? ( await sshLines( 'command -v find md5sum ls; ls -d -I node_modules . >/dev/null 2>&1 && echo LS-IGNORE' ) ).join( ' ' ) : '';
 	const hasFind = /\/find\b/.test( tools );
 	const hasMd5 = /\/md5sum\b/.test( tools );
 	const hasLs = /\/ls\b/.test( tools );
+	const lsIgnore = /LS-IGNORE/.test( tools ) ? '-I node_modules ' : '';
 	// ls -RF: «папка:» — заголовок, имя/ — подпапка, суффиксы * @ | = — тип файла.
-	const lsTree = ( rel ) => {
+	const lsTree = async ( rel ) => {
 		const files = [];
 		let dir = '';
-		for ( const line of ssh( root, `ls -RF ${ quote( rel ) } 2>/dev/null` ).text.split( '\n' ) ) {
+		for ( const line of ( await ssh( root, `ls -RF ${ lsIgnore }${ quote( rel ) } 2>/dev/null` ) ).text.split( '\n' ) ) {
 			const l = line.replace( /\r$/, '' );
 			if ( ! l.trim() ) {
 				continue;
@@ -69,7 +73,7 @@ function makeTree( api, cfg, root, viaSsh ) {
 				dir = l.slice( 0, -1 );
 				continue;
 			}
-			if ( l.endsWith( '/' ) ) {
+			if ( l.endsWith( '/' ) || /(^|\/)node_modules(\/|$)/.test( dir ) ) {
 				continue;
 			}
 			files.push( `${ dir || rel }/${ l.replace( /[*@|=]$/, '' ) }` );
@@ -80,14 +84,19 @@ function makeTree( api, cfg, root, viaSsh ) {
 		const files = [];
 		let dirs = [ rel ];
 		while ( dirs.length ) {
-			const lists = await pool( dirs, 8, async ( d ) => [ d, ( await api.list( remoteOf( cfg, d ) ) ) || [] ] );
+			const lists = await pool( dirs, parallel, async ( d ) => [ d, ( await api.list( remoteOf( cfg, d ) ) ) || [] ] );
 			dirs = [];
 			for ( const [ d, list ] of lists ) {
 				for ( const i of list ) {
 					if ( i.name === '.' || i.name === '..' ) {
 						continue;
 					}
-					( entryType( i ) === 'dir' ? dirs : files ).push( `${ d }/${ i.name }` );
+					const isDir = entryType( i ) === 'dir';
+					if ( isDir && i.name === 'node_modules' ) {
+						skipped.add( `${ d }/${ i.name }` );
+						continue;
+					}
+					( isDir ? dirs : files ).push( `${ d }/${ i.name }` );
 				}
 			}
 		}
@@ -95,14 +104,21 @@ function makeTree( api, cfg, root, viaSsh ) {
 	};
 	const byExt = ( list, ext ) => ( ext ? list.filter( ( f ) => f.endsWith( `.${ ext }` ) ) : list );
 	return {
+		// Папки node_modules: по SSH — поиском, без него — встреченные при обходе.
+		async nodeModules() {
+			if ( viaSsh && hasFind ) {
+				return sshLines( 'find wp-content wp-admin wp-includes -type d -name node_modules -prune 2>/dev/null' );
+			}
+			return [ ...skipped ];
+		},
 		how: ! viaSsh ? 'SFTP' : hasFind ? 'SSH find' : hasLs ? 'SSH ls (find нет)' : 'SFTP (в оболочке нет find и ls)',
 		async files( rel, ext = null ) {
 			if ( viaSsh && hasFind ) {
 				const name = ext ? ` -name '*.${ ext }'` : '';
-				return sshLines( `find ${ quote( rel ) } -type f${ name } 2>/dev/null` );
+				return sshLines( `find ${ quote( rel ) } ${ NO_MODULES } -type f${ name } -print 2>/dev/null` );
 			}
 			if ( viaSsh && hasLs ) {
-				return byExt( lsTree( rel ), ext );
+				return byExt( await lsTree( rel ), ext );
 			}
 			return byExt( await sftpWalk( rel ), ext );
 		},
@@ -110,7 +126,7 @@ function makeTree( api, cfg, root, viaSsh ) {
 		async md5s( rel, only = null ) {
 			const map = {};
 			if ( viaSsh && hasFind && hasMd5 ) {
-				const lines = sshLines( `find ${ quote( rel ) } -type f \\( -name '*.php' -o -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.json' \\) -exec md5sum {} + 2>/dev/null` );
+				const lines = await sshLines( `find ${ quote( rel ) } ${ NO_MODULES } -type f \\( -name '*.php' -o -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.json' \\) -exec md5sum {} + 2>/dev/null` );
 				for ( const l of lines ) {
 					const m = l.match( /^([a-f0-9]{32})\s+\*?(.+)$/ );
 					if ( m && ( ! only || only.has( m[ 2 ] ) ) ) {
@@ -120,7 +136,7 @@ function makeTree( api, cfg, root, viaSsh ) {
 				return map;
 			}
 			const files = ( await this.files( rel ) ).filter( ( f ) => /\.(php|js|css|html|json)$/i.test( f ) && ( ! only || only.has( f ) ) );
-			await pool( files, 8, async ( f ) => {
+			await pool( files, parallel, async ( f ) => {
 				map[ f ] = md5( await api.read( remoteOf( cfg, f ) ) );
 			} );
 			return map;
@@ -145,9 +161,38 @@ function accessUrl( root, name ) {
 	return m ? m[ 0 ].replace( /\/+$/, '' ) : '';
 }
 
-function ssh( root, cmd ) {
-	const r = spawnSync( process.execPath, [ join( scriptsDir, 'ssh-exec.mjs' ), ...( isStage ? [ '--stage' ] : [] ), '--', cmd ], { cwd: root, encoding: 'utf8', timeout: 180000 } );
-	return { ok: r.status === 0, text: ( r.stdout || '' ).trim(), err: ( r.stderr || '' ).trim() };
+// Соединение SSH на весь запуск; оборвалось — следующая команда входит заново (лимиты — connect.mjs).
+let sshConn = null;
+const sshLost = [];
+
+/*
+ * Команда на сервере. lost — ответа нет (обрыв, таймаут, вход не удался): пустой вывод тогда не значит «не найдено».
+ */
+async function ssh( root, cmd ) {
+	try {
+		const cfg = loadSshConfig( root );
+		if ( ! sshConn ) {
+			const conn = await openSsh( root, cfg );
+			conn.on( 'close', () => {
+				sshConn = sshConn === conn ? null : sshConn;
+			} );
+			sshConn = conn;
+		}
+		const r = await execOn( sshConn, cfg, cmd, { timeout: 180000 } );
+		if ( r.code === undefined ) {
+			throw new Error( 'связь прервана' );
+		}
+		return { ok: r.code === 0, lost: false, text: r.out.trim(), err: r.err.trim() };
+	} catch ( e ) {
+		const message = String( e instanceof Error ? e.message : e );
+		sshLost.push( message );
+		return { ok: false, lost: true, text: '', err: message };
+	}
+}
+
+function closeSsh() {
+	sshConn?.end();
+	sshConn = null;
 }
 
 const header = ( text, key ) => {
@@ -180,7 +225,7 @@ async function inventory( api, cfg ) {
 		} );
 	}
 	const pluginItems = ( ( await api.list( remoteOf( cfg, 'wp-content/plugins' ) ) ) || [] ).filter( ( i ) => ! i.name.startsWith( '.' ) && i.name !== 'index.php' );
-	await pool( pluginItems, 6, async ( item ) => {
+	await pool( pluginItems, Math.min( 6, parallelOf( cfg ) ), async ( item ) => {
 		let h = '';
 		let main = '';
 		if ( entryType( item ) === 'dir' ) {
@@ -264,7 +309,7 @@ async function classify( inv, root ) {
 
 async function activeTheme( root, cfg, inv, wpcli ) {
 	if ( wpcli ) {
-		const s = ssh( root, 'wp option get stylesheet' );
+		const s = await ssh( root, 'wp option get stylesheet' );
 		if ( s.ok && s.text ) {
 			return { slug: s.text.split( '\n' ).pop().trim(), how: 'WP-CLI' };
 		}
@@ -406,20 +451,33 @@ function envFromHeaders( h ) {
 	return { server: get( 'server' ), poweredBy: get( 'x-powered-by' ), cdn, cache };
 }
 
+// Есть ли SSH. Нет — это не обрыв посреди проверки.
+async function sshProbe( root ) {
+	let cmd;
+	try {
+		cmd = SSH_PROBE( loadSshConfig( root ) );
+	} catch {
+		return { ok: false, text: '' };
+	}
+	const r = await ssh( root, cmd );
+	sshLost.length = 0;
+	return r;
+}
+
 async function run( root ) {
 	process.env.SFTP_CONFIG = isStage ? 'sftp-stage.json' : 'sftp.json';
 	process.env.SSH_CONFIG = isStage ? 'ssh-stage.json' : 'ssh.json';
 	const cfg = loadConfig( root );
 	const envName = isStage ? 'stage' : cfg.protocol === 'local' ? 'local' : 'prod';
 	const label = { stage: 'stage', local: 'локально', prod: 'прод' }[ envName ];
-	const t = spawnSync( process.execPath, [ join( scriptsDir, 'ssh-exec.mjs' ), ...( isStage ? [ '--stage' ] : [] ), 'test' ], { cwd: root, encoding: 'utf8' } );
-	const viaSsh = t.status === 0;
-	const wpcli = viaSsh && /WP-CLI:yes/.test( t.stdout || '' );
+	const t = await sshProbe( root );
+	const viaSsh = t.ok;
+	const wpcli = viaSsh && /WP-CLI:yes/.test( t.text );
 	const report = { target: label, date: new Date().toISOString(), access: { ssh: viaSsh, wpcli }, findings: {} };
 
 	await withClient( cfg, async ( api ) => {
 		say( `# Разведка (${ label }): ${ cfg.host || cfg.remotePath } · ${ viaSsh ? 'SSH + SFTP' : cfg.protocol || 'sftp' } · WP-CLI ${ wpcli ? 'есть' : 'нет' }` );
-		const tree = makeTree( api, cfg, root, viaSsh );
+		const tree = await makeTree( api, cfg, root, viaSsh );
 		progress( 'состав: темы, плагины, mu-plugins' );
 		const inv = await inventory( api, cfg );
 		progress( `wordpress.org: ${ inv.plugins.length } плагинов, ${ inv.themes.length } тем` );
@@ -454,11 +512,11 @@ async function run( root ) {
 
 		const sums = inv.core ? await coreChecksums( inv.core ) : null;
 		if ( wpcli ) {
-			const c = ssh( root, 'wp core verify-checksums' );
-			( /Success/i.test( c.text + c.err ) ? notes : red ).push( `ядро (WP-CLI): ${ ( c.text || c.err ).split( '\n' ).slice( -1 )[ 0 ] }` );
-			const pl = ssh( root, 'wp plugin verify-checksums --all' );
+			const c = await ssh( root, 'wp core verify-checksums' );
+			( c.lost ? yellow : /Success/i.test( c.text + c.err ) ? notes : red ).push( `ядро (WP-CLI): ${ ( c.text || c.err ).split( '\n' ).slice( -1 )[ 0 ] }` );
+			const pl = await ssh( root, 'wp plugin verify-checksums --all' );
 			const bad = ( pl.text + '\n' + pl.err ).split( '\n' ).filter( ( l ) => /checksum does not match|File was added|File is missing/i.test( l ) );
-			( bad.length ? red : notes ).push( `плагины (WP-CLI verify-checksums): ${ bad.length ? bad.slice( 0, 10 ).join( '; ' ) : 'совпадают' }` );
+			( bad.length ? red : pl.lost ? yellow : notes ).push( `плагины (WP-CLI verify-checksums): ${ bad.length ? bad.slice( 0, 10 ).join( '; ' ) : pl.lost ? 'НЕ проверены' : 'совпадают' }` );
 		} else {
 			progress( 'ядро: ключевые файлы и лишние PHP' );
 			const key = await checkCoreKeyFiles( api, cfg, sums );
@@ -507,10 +565,14 @@ async function run( root ) {
 		progress( 'вредоносные шаблоны, uploads, .htaccess' );
 		const slugs = new Set( inv.plugins.map( ( p ) => p.slug ) );
 		if ( viaSsh ) {
-			const g = ssh( root, `grep -rlE "${ MALWARE_GREP }" --include='*.php' wp-content | grep -v '/uploads/cache/' | head -n 30` );
+			const g = await ssh( root, `grep -rlE "${ MALWARE_GREP }" --include='*.php' --exclude-dir=node_modules wp-content | grep -v '/uploads/cache/' | head -n 30` );
 			const hits = g.text.split( '\n' ).filter( ( l ) => l.endsWith( '.php' ) );
-			hits.length ? red.push( `вредоносные шаблоны: ${ hits.join( ', ' ) }` ) : notes.push( 'вредоносные шаблоны в wp-content: не найдены (grep по SSH)' );
-			const up = ssh( root, "grep -rl --include='*.php' '' wp-content/uploads | head -n 2000" );
+			if ( hits.length ) {
+				red.push( `вредоносные шаблоны: ${ hits.join( ', ' ) }` );
+			} else {
+				g.lost ? yellow.push( 'вредоносные шаблоны в wp-content: НЕ проверены' ) : notes.push( 'вредоносные шаблоны в wp-content: не найдены (grep по SSH)' );
+			}
+			const up = await ssh( root, "grep -rl --include='*.php' '' wp-content/uploads | head -n 2000" );
 			const { known, unknown } = splitUploadPhp( up.text.split( '\n' ).filter( ( l ) => l.endsWith( '.php' ) && ! l.endsWith( '/index.php' ) ), slugs );
 			unknown.length && red.push( `uploads: PHP (${ unknown.length }) — ${ unknown.slice( 0, 5 ).join( ', ' ) }` );
 			Object.keys( known ).length && notes.push( `uploads: ${ Object.entries( known ).map( ( [ l, n ] ) => `${ l }: ${ n }` ).join( ', ' ) } — не тревога` );
@@ -541,11 +603,11 @@ async function run( root ) {
 		ht.forEach( ( h ) => red.push( `.htaccess: ${ h }` ) );
 
 		if ( wpcli ) {
-			const a = ssh( root, 'wp user list --role=administrator --fields=user_login,user_registered --format=csv' );
+			const a = await ssh( root, 'wp user list --role=administrator --fields=user_login,user_registered --format=csv' );
 			const admins = a.text.split( '\n' ).slice( 1 ).filter( Boolean );
 			notes.push( `администраторы (${ admins.length }): ${ admins.join( '; ' ) } — незнакомых уточнить у клиента` );
-			const su = ssh( root, 'wp option get siteurl' ).text;
-			const hm = ssh( root, 'wp option get home' ).text;
+			const su = ( await ssh( root, 'wp option get siteurl' ) ).text;
+			const hm = ( await ssh( root, 'wp option get home' ) ).text;
 			notes.push( `siteurl / home: ${ su } / ${ hm }` );
 		} else {
 			notes.push( 'администраторы и siteurl / home: без WP-CLI не проверены (админка — пользователь)' );
@@ -556,7 +618,7 @@ async function run( root ) {
 		const page = siteUrl ? await httpGet( siteUrl, cfg ) : { status: null, headers: null };
 		const env = { target: label, date: report.date, wp: inv.core, ...envFromHeaders( page.headers ), status: page.status, dropIns: inv.dropIns };
 		if ( wpcli ) {
-			env.wpInfo = ssh( root, 'wp --info' ).text.split( '\n' ).filter( ( l ) => /PHP version|MySQL version|OS|Shell/i.test( l ) ).join( ' · ' );
+			env.wpInfo = ( await ssh( root, 'wp --info' ) ).text.split( '\n' ).filter( ( l ) => /PHP version|MySQL version|OS|Shell/i.test( l ) ).join( ' · ' );
 		}
 		if ( inv.debugLog ) {
 			const size = inv.debugLog.size || 0;
@@ -588,6 +650,13 @@ async function run( root ) {
 		const cachePlugins = inv.plugins.filter( ( p ) => CACHE_PLUGINS[ p.slug ] ).map( ( p ) => CACHE_PLUGINS[ p.slug ] );
 		say( `Плагины кеша: ${ cachePlugins.join( ', ' ) || 'нет' }${ cachePlugins.length ? ' → ACCESS.md → «Кеш сайта» (project-ops → cache.md)' : '' }` );
 
+		const modules = await tree.nodeModules();
+		const inCore = modules.filter( ( d ) => /^(wp-admin|wp-includes)\//.test( d ) );
+		inCore.length && red.push( `ядро: папка node_modules — в WordPress её нет: ${ inCore.slice( 0, 5 ).join( ', ' ) }` );
+		const outside = modules.filter( ( d ) => ! inCore.includes( d ) );
+		outside.length && yellow.push( `node_modules на сервере (${ outside.length }): ${ outside.slice( 0, 5 ).join( ', ' ) }${ outside.length > 5 ? ' …' : '' } — содержимое НЕ проверено; сайту эта папка обычно не нужна` );
+		sshLost.length && yellow.push( `SSH: без ответа ${ sshLost.length } команд — часть проверок НЕ проверена: ${ sshLost[ 0 ] }` );
+
 		report.findings = { red, yellow, notes };
 		report.verdict = red.length ? 'red' : yellow.length ? 'yellow' : 'green';
 		writeFileSync( join( stateDir( root, 'reports' ), `recon-${ envName }.json` ), JSON.stringify( report, null, '\t' ) + '\n' );
@@ -618,8 +687,8 @@ async function runExposed( root ) {
 		const cfg = loadConfig( root );
 		envName = isStage ? 'stage' : cfg.protocol === 'local' ? 'local' : 'prod';
 		progress( 'список файлов на сервере' );
-		if ( cfg.protocol !== 'local' && /\/find\b/.test( ssh( root, 'command -v find' ).text ) ) {
-			const res = parseFind( ssh( root, findCommand() ).text );
+		if ( cfg.protocol !== 'local' && /\/find\b/.test( ( await ssh( root, 'command -v find' ) ).text ) ) {
+			const res = parseFind( ( await ssh( root, findCommand() ) ).text );
 			if ( res.complete ) {
 				list = res;
 				how = 'SSH find';
@@ -638,8 +707,10 @@ async function runExposed( root ) {
 	} catch ( e ) {
 		progress( `сервер недоступен: ${ String( e instanceof Error ? e.message : e ).replace( /password[=:]\S+/gi, 'password=***' ) }` );
 	}
-	progress( `HTTP без пароля: ${ baseUrl }` );
-	const result = await checkExposed( { baseUrl, ...list } );
+	closeSsh();
+	const pauseArg = ( argv.find( ( a ) => a.startsWith( '--pause=' ) ) || '' ).slice( 8 );
+	progress( `HTTP без пароля, по одному запросу с паузой: ${ baseUrl }` );
+	const result = await checkExposed( { baseUrl, ...list, ...( /^\d+$/.test( pauseArg ) ? { pause: Number( pauseArg ) } : {} ) } );
 	const file = `exposed-${ envName }.json`;
 	writeFileSync( join( stateDir( root, 'reports' ), file ), JSON.stringify( { date: new Date().toISOString(), how, ...result }, null, '\t' ) + '\n' );
 	say( `# Открытые файлы: ${ result.base } · список — ${ how }` );
@@ -680,5 +751,7 @@ try {
 } catch ( e ) {
 	console.log( out.join( '\n' ) );
 	console.error( String( e instanceof Error ? e.message : e ).replace( /password[=:]\S+/gi, 'password=***' ) );
-	process.exit( 1 );
+	process.exitCode = 1;
+} finally {
+	closeSsh();
 }

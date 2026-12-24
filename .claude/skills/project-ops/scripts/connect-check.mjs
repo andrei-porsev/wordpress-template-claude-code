@@ -30,7 +30,7 @@ try {
 	const cfg = loadConfig( root );
 	if ( argv.includes( '--reset-auth' ) ) {
 		resetAuth( root, cfg );
-		console.log( `Счётчик неудачных входов для ${ cfg.host } сброшен. Перед повтором — убедиться, что доступ исправлен.` );
+		console.log( `Счётчики неудачных входов и обрывов связи для ${ cfg.host } сброшены. Перед повтором — убедиться, что доступ исправлен.` );
 		process.exit( 0 );
 	}
 	if ( argv.includes( '--forget-host' ) ) {

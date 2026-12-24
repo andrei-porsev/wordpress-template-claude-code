@@ -1,9 +1,10 @@
 /**
  * Открытые файлы: резервные копии, дампы, логи, конфиги, которые отдаются посторонним по прямой ссылке (решение 062, направление S).
  * Запуск — recon.mjs --exposed [--stage] [--url=<адрес>]. Список файлов — с сервера, проверка — HTTP без пароля и cookies.
+ * Запросы — по одному с паузой: частые обращения к .env и дампам защита хостинга принимает за сканер и блокирует IP.
  * Содержимое не скачивается: запрос первого байта, ответ обрывается после заголовков (у папок — первые 8 КБ, ищем листинг).
  */
-import { entryType, remoteOf } from './remote.mjs';
+import { entryType, parallelOf, remoteOf } from './remote.mjs';
 
 export const SEVERITY = { blocker: 0, major: 1, minor: 2 };
 
@@ -97,12 +98,14 @@ const FIND_NAMES = [
 ];
 const END_MARK = 'CLAUDE-FIND-END';
 
-export const findCommand = () => `find . -type f \\( ${ FIND_NAMES.map( ( n ) => `-iname '${ n }'` ).join( ' -o ' ) } \\) 2>/dev/null; echo ${ END_MARK }`;
+export const findCommand = () => `find . -type d -name node_modules -prune -print -o -type f \\( ${ FIND_NAMES.map( ( n ) => `-iname '${ n }'` ).join( ' -o ' ) } \\) -print 2>/dev/null; echo ${ END_MARK }`;
 
 // Вывод find: без метки конца список оборван — complete: false.
 export function parseFind( text ) {
 	const lines = text.split( '\n' ).map( ( l ) => l.replace( /\r$/, '' ) );
-	return { files: lines.filter( ( l ) => l.startsWith( './' ) ).map( ( l ) => l.slice( 2 ) ), complete: lines.includes( END_MARK ) };
+	const paths = lines.filter( ( l ) => l.startsWith( './' ) ).map( ( l ) => l.slice( 2 ) );
+	const isModules = ( p ) => /(^|\/)node_modules$/.test( p );
+	return { files: paths.filter( ( p ) => ! isModules( p ) ), skipped: paths.filter( isModules ), complete: lines.includes( END_MARK ) };
 }
 
 /*
@@ -111,13 +114,15 @@ export function parseFind( text ) {
  */
 export async function walkSite( api, cfg, maxDirs = 4000 ) {
 	const files = [];
+	const skipped = [];
+	const parallel = parallelOf( cfg );
 	let complete = true;
 	let seen = 0;
 	let dirs = [ '' ];
 	while ( dirs.length ) {
 		const next = [];
-		for ( let i = 0; i < dirs.length; i += 8 ) {
-			await Promise.all( dirs.slice( i, i + 8 ).map( async ( d ) => {
+		for ( let i = 0; i < dirs.length; i += parallel ) {
+			await Promise.all( dirs.slice( i, i + parallel ).map( async ( d ) => {
 				if ( ++seen > maxDirs ) {
 					complete = false;
 					return;
@@ -142,7 +147,9 @@ export async function walkSite( api, cfg, maxDirs = 4000 ) {
 					} else if ( item.name === '.git' || item.name === '.svn' ) {
 						// Внутрь не идём: достаточно одного файла.
 						files.push( item.name === '.git' ? `${ rel }/HEAD` : `${ rel }/wc.db` );
-					} else if ( item.name !== 'node_modules' && ! /^(wp-admin|wp-includes)$/.test( rel ) && ! /^wp-content\/(plugins|themes)\/[^/]+\/[^/]+\//.test( rel ) ) {
+					} else if ( item.name === 'node_modules' ) {
+						skipped.push( rel );
+					} else if ( ! /^(wp-admin|wp-includes)$/.test( rel ) && ! /^wp-content\/(plugins|themes)\/[^/]+\/[^/]+\//.test( rel ) ) {
 						next.push( rel );
 					}
 				}
@@ -150,7 +157,7 @@ export async function walkSite( api, cfg, maxDirs = 4000 ) {
 		}
 		dirs = next;
 	}
-	return { files, complete };
+	return { files, skipped, complete };
 }
 
 const encodePath = ( path ) => path.split( '/' ).map( encodeURIComponent ).join( '/' );
@@ -205,21 +212,20 @@ async function probe( url, readChars = 0 ) {
 const CLOSED = new Set( [ 301, 302, 303, 307, 308, 400, 401, 403, 404, 405, 406, 410, 416, 451 ] );
 const LISTING = /<title>\s*(Index of|Directory listing)|<h1>\s*Index of|\[To Parent Directory\]/i;
 
-async function each( items, limit, fn ) {
-	let next = 0;
-	await Promise.all( Array.from( { length: Math.min( limit, items.length ) }, async () => {
-		while ( next < items.length ) {
-			await fn( items[ next++ ] );
-		}
-	} ) );
-}
+const sleep = ( ms ) => new Promise( ( done ) => setTimeout( done, ms ) );
+
+// Подряд 403, после которых проверяем, не блокировка ли это.
+const FORBIDDEN_RUN = 10;
+// Просьб «слишком много запросов» (429, 503) до остановки.
+const MAX_BUSY = 3;
 
 /*
  * files — пути с сервера (null — доступа нет, только типовые адреса); complete — список полный.
  * Итог: open — отдаётся, closed — лежит в каталоге сайта, но закрыто, unknown — ответа нет или он неясен, partial — почему проверка неполная.
+ * pause — мс между запросами. Защита сайта начала блокировать — проверка останавливается: 403 от неё неотличим от «закрыто».
  */
-export async function checkExposed( { baseUrl, files, complete } ) {
-	const result = { base: '', open: [], closed: [], unknown: [], partial: [], protected: false, requests: 0 };
+export async function checkExposed( { baseUrl, files, skipped = [], complete, pause = 300 } ) {
+	const result = { skipped, stopped: false, base: '', open: [], closed: [], unknown: [], partial: [], protected: false, requests: 0 };
 	if ( ! files ) {
 		result.partial.push( 'нет списка файлов с сервера — проверены только типовые адреса, копии со случайными именами так не найти' );
 	} else if ( ! complete ) {
@@ -229,12 +235,59 @@ export async function checkExposed( { baseUrl, files, complete } ) {
 	// Адрес соответствует корню сайта? Иначе все ответы — 404 и ложное «закрыто».
 	const CONTROL = 'wp-includes/images/blank.gif';
 	const base = baseUrl.replace( /\/+$/, '' );
-	const control = await probe( `${ base }/${ CONTROL }` );
-	result.requests++;
+	const ask = async ( url, readChars = 0 ) => {
+		result.requests && await sleep( pause );
+		result.requests++;
+		return probe( url, readChars );
+	};
+	const control = await ask( `${ base }/${ CONTROL }` );
 	result.base = control.url.endsWith( `/${ CONTROL }` ) ? control.url.slice( 0, -CONTROL.length - 1 ) : base;
 	result.protected = control.status === 401;
-	if ( ! [ 200, 206, 401 ].includes( control.status ) ) {
+	const alive = ( r ) => [ 200, 206, 401 ].includes( r.status );
+	if ( ! alive( control ) ) {
 		result.partial.push( `контрольный файл ядра не открылся (${ control.status ?? 'нет ответа' }): адрес не совпадает с корнем сайта (WordPress в подпапке — --url=) или запросы режет защита; ответы «закрыто» ненадёжны` );
+	}
+
+	let forbidden = 0;
+	let doubtful = [];
+	let busy = 0;
+	const stop = ( why ) => {
+		result.stopped = true;
+		result.partial.push( `проверка остановлена: ${ why }. Повторить позже или с паузой больше (--pause=2000)` );
+		// Ответы 403 перед остановкой — от защиты, а не от правила для файла.
+		result.closed = result.closed.filter( ( i ) => ! doubtful.includes( i ) );
+		result.unknown.push( ...doubtful );
+	};
+	// Параметр в адресе — чтобы ответил сервер, а не кеш CDN.
+	const stillAlive = async () => alive( await ask( `${ result.base }/${ CONTROL }?c=${ Date.now().toString( 36 ) }` ) );
+	// После каждого ответа: не блокирует ли нас защита сайта.
+	const watch = async ( r, row = null ) => {
+		if ( r.status === 403 ) {
+			forbidden++;
+			row && doubtful.push( row );
+			if ( forbidden < FORBIDDEN_RUN ) {
+				return;
+			}
+		} else if ( r.status === 429 || r.status === 503 ) {
+			if ( ++busy >= MAX_BUSY ) {
+				stop( `сайт просит реже (HTTP ${ r.status })` );
+				return;
+			}
+			await sleep( pause * 10 );
+		} else if ( r.status !== null ) {
+			forbidden = 0;
+			doubtful = [];
+			return;
+		}
+		if ( await stillAlive() ) {
+			forbidden = 0;
+			doubtful = [];
+		} else {
+			stop( 'контрольный файл ядра перестал открываться — похоже, защита сайта блокирует запросы' );
+		}
+	};
+	if ( control.status === null ) {
+		stop( 'сайт не отвечает' );
 	}
 
 	// Контроль «не найдено» на каждое расширение: сайт может отвечать 200 на любой адрес.
@@ -243,8 +296,7 @@ export async function checkExposed( { baseUrl, files, complete } ) {
 		const name = path.split( '/' ).pop();
 		const ext = name.includes( '.' ) ? name.slice( name.lastIndexOf( '.' ) ) : '';
 		if ( ! missing.has( ext ) ) {
-			result.requests++;
-			missing.set( ext, probe( `${ result.base }/claude-check-${ Date.now().toString( 36 ) }${ ext }` ) );
+			missing.set( ext, ask( `${ result.base }/claude-check-${ Date.now().toString( 36 ) }${ ext }` ) );
 		}
 		return missing.get( ext );
 	};
@@ -277,9 +329,11 @@ export async function checkExposed( { baseUrl, files, complete } ) {
 		}
 	}
 
-	await each( queue, 4, async ( item ) => {
-		const r = await probe( `${ result.base }/${ encodePath( item.path ) }` );
-		result.requests++;
+	for ( const item of queue ) {
+		if ( result.stopped ) {
+			break;
+		}
+		const r = await ask( `${ result.base }/${ encodePath( item.path ) }` );
 		const row = { ...item, status: r.status, type: r.type, size: r.size, url: `${ result.base }/${ encodePath( item.path ) }` };
 		if ( r.status === 200 || r.status === 206 ) {
 			const none = await missingFor( item.path );
@@ -298,7 +352,8 @@ export async function checkExposed( { baseUrl, files, complete } ) {
 		} else if ( item.onServer ) {
 			result.closed.push( row );
 		}
-	} );
+		await watch( r, item.onServer ? row : null );
+	}
 
 	// Листинг: папки копий и папки, где лежат найденные файлы.
 	const dirs = new Set( [ 'wp-content/uploads', ...BACKUP_DIRS ] );
@@ -307,16 +362,23 @@ export async function checkExposed( { baseUrl, files, complete } ) {
 			dirs.add( item.path.slice( 0, item.path.lastIndexOf( '/' ) ) );
 		}
 	}
-	await each( [ ...dirs ], 4, async ( dir ) => {
-		const r = await probe( `${ result.base }/${ encodePath( dir ) }/`, 8192 );
-		result.requests++;
+	for ( const dir of dirs ) {
+		if ( result.stopped ) {
+			break;
+		}
+		const r = await ask( `${ result.base }/${ encodePath( dir ) }/`, 8192 );
 		const row = { path: `${ dir }/`, kind: 'листинг папки', severity: /^wp-content\/uploads(\/\d{4}(\/\d{2})?)?$/.test( dir ) ? 'minor' : 'major', onServer: true, status: r.status, type: r.type, size: null, url: `${ result.base }/${ encodePath( dir ) }/` };
 		if ( r.status === 200 && LISTING.test( r.body ) ) {
 			result.open.push( row );
 		} else if ( r.status !== 200 && ! CLOSED.has( r.status ) ) {
 			result.unknown.push( row );
 		}
-	} );
+		await watch( r );
+	}
+	// Проверка кончилась на ответах 403 — убедиться, что это не блокировка.
+	if ( ! result.stopped && forbidden && alive( control ) && ! await stillAlive() ) {
+		stop( 'контрольный файл ядра перестал открываться — похоже, защита сайта блокирует запросы' );
+	}
 
 	const order = ( a, b ) => SEVERITY[ a.severity ] - SEVERITY[ b.severity ] || a.path.localeCompare( b.path );
 	result.open.sort( order );
@@ -345,6 +407,7 @@ export function exposedReport( r ) {
 		lines.push( `Закрыты, но лежат в каталоге сайта (${ copies.length }) — держит только правило веб-сервера:` );
 		cut( copies, 20, ( i ) => `  · ${ i.kind } · ${ i.path } · HTTP ${ i.status }` );
 	}
+	r.skipped.length && lines.push( `  · node_modules не проверялись (${ r.skipped.length }): ${ r.skipped.slice( 0, 5 ).join( ', ' ) }${ r.skipped.length > 5 ? ' …' : '' }` );
 	lines.push( `Запросов: ${ r.requests }. Содержимое файлов не скачивалось.` );
 	return lines;
 }
