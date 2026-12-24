@@ -282,6 +282,8 @@ export async function withSftp( cfg, fn ) {
 	}
 	try {
 		return await fn( {
+			// Соединение ssh2: по нему же идут команды (server-session.mjs).
+			conn: sftp.client,
 			async existsType( remote ) {
 				const t = await sftp.exists( remote );
 				if ( t === 'd' ) {
@@ -358,7 +360,11 @@ export async function withFtp( cfg, fn ) {
 						return false;
 					}
 					return item.isDirectory ? 'dir' : 'file';
-				} catch {
+				} catch ( e ) {
+					// Обрыв связи — не «файла нет».
+					if ( client.closed ) {
+						throw e;
+					}
 					return false;
 				}
 			},
@@ -745,19 +751,47 @@ export async function cmdDownload( cfg, root, rels ) {
 	} );
 }
 
+// Действия с одним файлом по открытому соединению: общие для команд ниже и server-session.mjs.
+export async function fetchFile( api, cfg, rel, out ) {
+	const remote = remoteOf( cfg, rel );
+	if ( await api.existsType( remote ) !== 'file' ) {
+		return false;
+	}
+	await api.downloadFile( remote, resolve( out ) );
+	return true;
+}
+
+export async function putFile( api, cfg, root, local, rel ) {
+	await api.uploadFile( resolve( local ), remoteOf( cfg, rel ) );
+	// На сервере теперь известное содержимое (откат хука) — снимок должен это знать, иначе следующая правка примет откат за чужую.
+	const snap = loadSnapshot( root, cfg ) || { files: {} };
+	remember( snap, toPosix( rel ), hashOf( readFileSync( resolve( local ) ) ), { size: null, mtime: null } );
+	saveSnapshot( root, cfg, snap );
+}
+
+export async function removeFile( api, cfg, root, rel ) {
+	const remote = remoteOf( cfg, rel );
+	if ( await api.existsType( remote ) === 'file' ) {
+		await api.remove( remote );
+	}
+	const snap = loadSnapshot( root, cfg );
+	if ( snap?.files?.[ toPosix( rel ) ] ) {
+		delete snap.files[ toPosix( rel ) ];
+		saveSnapshot( root, cfg, snap );
+	}
+}
+
 // Забрать один файл в произвольный локальный путь (бэкап перед заливкой). Нет на сервере — код 3.
 export async function cmdFetch( cfg, rel, out ) {
 	if ( ! rel || ! out ) {
 		throw new Error( 'Нужно: fetch <rel> <локальный-путь>' );
 	}
 	await withClient( cfg, async ( api ) => {
-		const remote = remoteOf( cfg, rel );
-		if ( await api.existsType( remote ) !== 'file' ) {
+		if ( ! await fetchFile( api, cfg, rel, out ) ) {
 			console.log( 'MISSING', toPosix( rel ) );
 			process.exitCode = 3;
 			return;
 		}
-		await api.downloadFile( remote, resolve( out ) );
 		console.log( 'OK fetch', toPosix( rel ) );
 	} );
 }
@@ -768,14 +802,9 @@ export async function cmdPut( cfg, local, rel ) {
 		throw new Error( 'Нужно: put <локальный-файл> <rel>' );
 	}
 	await withClient( cfg, async ( api ) => {
-		await api.uploadFile( resolve( local ), remoteOf( cfg, rel ) );
+		await putFile( api, cfg, repoRoot(), local, rel );
 		console.log( 'OK put', toPosix( rel ) );
 	} );
-	// На сервере теперь известное содержимое (откат хука) — снимок должен это знать, иначе следующая правка примет откат за чужую.
-	const root = repoRoot();
-	const snap = loadSnapshot( root, cfg ) || { files: {} };
-	remember( snap, toPosix( rel ), hashOf( readFileSync( resolve( local ) ) ), { size: null, mtime: null } );
-	saveSnapshot( root, cfg, snap );
 }
 
 // Удалить файл на сервере (откат новой заливки).
@@ -784,18 +813,9 @@ export async function cmdRemove( cfg, rel ) {
 		throw new Error( 'Нужно: remove <rel>' );
 	}
 	await withClient( cfg, async ( api ) => {
-		const remote = remoteOf( cfg, rel );
-		if ( await api.existsType( remote ) === 'file' ) {
-			await api.remove( remote );
-		}
+		await removeFile( api, cfg, repoRoot(), rel );
 		console.log( 'OK remove', toPosix( rel ) );
 	} );
-	const root = repoRoot();
-	const snap = loadSnapshot( root, cfg );
-	if ( snap?.files?.[ toPosix( rel ) ] ) {
-		delete snap.files[ toPosix( rel ) ];
-		saveSnapshot( root, cfg, snap );
-	}
 }
 
 // Скачать с сервера только изменённое там; незалитые локальные правки и конфликты не трогать (--force — перезаписать всё).

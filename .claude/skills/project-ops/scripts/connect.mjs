@@ -91,9 +91,9 @@ export function isAuthError( err ) {
 	return /authentication methods failed|Authentication failed|Permission denied|530 /i.test( String( err?.message || err ) );
 }
 
-// Так выглядит блокировка IP: молчание, обрыв, отказ порта (REJECT у Fail2Ban), 421 у FTP — слишком много соединений.
+// Так выглядит блокировка IP: молчание, обрыв, отказ порта (REJECT у Fail2Ban; у ssh2-sftp-client — «refused connection»), 421 у FTP — слишком много соединений.
 export function isNetError( err ) {
-	return /ETIMEDOUT|timed out|Timeout|ECONNRESET|ECONNREFUSED|ECONNABORTED|EPIPE|Connection lost|handshake failed|FIN packet|socket disconnected|^421 /i.test( String( err?.message || err ) );
+	return /ETIMEDOUT|timed out|Timeout|ECONNRESET|ECONNREFUSED|refused connection|ECONNABORTED|EPIPE|Connection lost|handshake failed|FIN packet|socket disconnected|^421 /i.test( String( err?.message || err ) );
 }
 
 /*
@@ -163,7 +163,7 @@ export function diagnose( err, cfg = {} ) {
 	if ( /ETIMEDOUT|Timed out while waiting for handshake|timed out/i.test( m ) ) {
 		return `Нет ответа на порту ${ port } — закрыт фаерволом (панель хостинга; у IONOS ещё облачный фаервол) или не тот порт (SiteGround 18765, Hostinger 65002).`;
 	}
-	if ( /ECONNREFUSED/i.test( m ) ) {
+	if ( /ECONNREFUSED|refused connection/i.test( m ) ) {
 		return `Порт ${ port } отказывает — SSH / SFTP выключен на сервере или порт другой. Включить в панели хостинга.`;
 	}
 	if ( /ECONNRESET|Connection lost|kex|handshake failed/i.test( m ) ) {

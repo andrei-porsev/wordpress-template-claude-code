@@ -97,6 +97,7 @@ const cases = [
 	[ 'connect: Address lookup failed for host', /не найден/ ],
 	[ 'Timed out while waiting for handshake', /Нет ответа на порту/ ],
 	[ 'connect ECONNREFUSED 1.2.3.4:22', /отказывает/ ],
+	[ 'connect: Remote host refused connection', /отказывает/ ],
 	[ 'All configured authentication methods failed', /Вход не принят/ ],
 	[ '530 Login incorrect.', /Вход не принят/ ],
 	[ 'Encrypted private key detected, but no passphrase given', /парольной фразой/ ],

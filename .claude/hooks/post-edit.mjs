@@ -2,13 +2,14 @@
  * PostToolUse (Write|Edit|MultiEdit):
  *  1. помечает структурные правки для Stop-хука (карта project-base);
  *  2. режимы guarded-auto / stage-auto: php -l → бэкап файла с сервера (изменён после сверки — стоп) → заливка →
- *     проверка сайта (HTTP, debug.log по SSH или SFTP) → откат при ошибке.
+ *     проверка сайта (HTTP, debug.log по SSH или SFTP) → откат при ошибке. Всё — за один вход на сервер (server-session.mjs).
  *     manual — не заливает, только php -l и отчёт phpcs/stylelint; local — то же + проверка локального сайта.
  * Проверку в браузере делает агент.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
 	accessField,
 	audit,
@@ -187,19 +188,23 @@ await safe( async () => {
 		return;
 	}
 
-	const env = stage ? { SFTP_CONFIG: 'sftp-stage.json', SSH_CONFIG: 'ssh-stage.json' } : {};
-	const ops = join( root, '.claude', 'skills', 'project-ops', 'scripts' );
-	const run = ( script, args ) => spawnSync( process.execPath, [ join( ops, script ), ...args ], {
-		cwd: root,
-		encoding: 'utf8',
-		timeout: 60000,
-		env: { ...process.env, ...env },
-	} );
+	if ( stage ) {
+		process.env.SFTP_CONFIG = 'sftp-stage.json';
+		process.env.SSH_CONFIG = 'ssh-stage.json';
+	}
+	// Модули project-ops ищут конфиги от текущей папки.
+	process.chdir( root );
 	const outOf = ( r ) => `${ r.stdout || '' }${ r.stderr || '' }`.trim();
+	const errText = ( e ) => String( e?.message || e ).replace( /password[=:]\S+/gi, 'password=***' );
+	let server = null;
+	const stop = async ( message ) => {
+		await server?.close();
+		block( message );
+	};
 
 	const isPhp = rel.endsWith( '.php' );
 	state.failures = state.failures || {};
-	const fail = ( message ) => {
+	const fail = async ( message ) => {
 		state.failures[ rel ] = ( state.failures[ rel ] || 0 ) + 1;
 		saveState( root, sessionId, state );
 		const n = state.failures[ rel ];
@@ -207,7 +212,7 @@ await safe( async () => {
 		const tail = n >= MAX_TRIES
 			? `\nЛИМИТ ПОПЫТОК (${ n } из ${ MAX_TRIES }): не правь этот файл дальше. Опиши пользователю, что не получается, и спроси, как быть.`
 			: `\nПопытка ${ n } из ${ MAX_TRIES }.`;
-		block( message + tail );
+		await stop( message + tail );
 	};
 
 	// 1) Синтаксис до заливки: локальный php, если он есть.
@@ -215,7 +220,7 @@ await safe( async () => {
 	if ( localPhp ) {
 		const lint = spawnSync( 'php', [ '-l', fullPath ], { encoding: 'utf8' } );
 		if ( lint.status !== 0 ) {
-			fail( `php -l: ошибка синтаксиса в ${ rel }, на сервер НЕ залито.\n${ outOf( lint ) }` );
+			await fail( `php -l: ошибка синтаксиса в ${ rel }, на сервер НЕ залито.\n${ outOf( lint ) }` );
 		}
 	}
 
@@ -229,65 +234,78 @@ await safe( async () => {
 		return;
 	}
 
+	try {
+		const { openServer } = await import( pathToFileURL( join( root, '.claude', 'skills', 'project-ops', 'scripts', 'server-session.mjs' ) ).href );
+		server = await openServer( root );
+	} catch ( e ) {
+		await fail( `Заливка ${ rel } не выполнена: нет связи с сервером.\n${ errText( e ) }` );
+	}
+
 	// 2) Хвост debug.log до заливки, чтобы потом увидеть только новые ошибки: по SSH — число строк, без SSH — копия файла по SFTP.
 	let logBase = null;
 	let logCopy = null;
 	const stateDir = join( root, '.claude', '.state', 'backups', 'edit', sessionId || 'default' );
 	if ( isPhp ) {
-		const r = run( 'ssh-exec.mjs', [ '--', 'wc -l < wp-content/debug.log 2>/dev/null || echo 0' ] );
-		if ( r.status === 0 ) {
-			logBase = parseInt( r.stdout, 10 ) || 0;
+		const r = await server.exec( 'wc -l < wp-content/debug.log 2>/dev/null || echo 0' );
+		if ( r?.code === 0 ) {
+			logBase = parseInt( r.out, 10 ) || 0;
 		} else {
 			// Нет SSH и нет локального PHP — синтаксис проверить нечем: не заливаем вслепую.
 			if ( ! localPhp ) {
 				audit( root, 'lint-unavailable', { rel } );
-				block( `${ rel }: синтаксис PHP проверить нечем — нет локального PHP, SSH не ответил. На сервер НЕ залито.\n` +
+				await stop( `${ rel }: синтаксис PHP проверить нечем — нет локального PHP, SSH не ответил. На сервер НЕ залито.\n` +
 					'Настроить PHP локально (machine-check.mjs → «PHP в PATH») или SSH (connect-check.mjs), затем повторить правку.' );
 			}
 			logCopy = join( stateDir, '_debug.log.before' );
-			const f = run( 'sftp-sync.mjs', [ 'fetch', 'wp-content/debug.log', logCopy ] );
-			if ( f.status !== 0 ) {
-				logCopy = f.status === 3 ? '' : null;
+			try {
+				logCopy = await server.fetch( 'wp-content/debug.log', logCopy ) ? logCopy : '';
+			} catch {
+				logCopy = null;
 			}
 		}
 	}
 
-	// 3) Бэкап серверной версии (код 3 — файла на сервере ещё нет).
+	// 3) Бэкап серверной версии (false — файла на сервере ещё нет).
 	const backup = join( stateDir, rel );
-	const fetched = run( 'sftp-sync.mjs', [ 'fetch', rel, backup ] );
-	if ( fetched.status !== 0 && fetched.status !== 3 ) {
-		fail( `Заливка ${ rel } не выполнена: нет связи с сервером.\n${ outOf( fetched ) }` );
+	let hadRemote = false;
+	try {
+		hadRemote = await server.fetch( rel, backup );
+	} catch ( e ) {
+		await fail( `Заливка ${ rel } не выполнена: копию с сервера сохранить не удалось.\n${ errText( e ) }` );
 	}
-	const hadRemote = fetched.status === 0;
 
 	// 3а) Файл на сервере изменён после последней сверки — чужая правка: заливка поверх её затрёт.
 	const known = snapshotHash( root, configName, rel );
 	if ( known && ( ! hadRemote || syncHash( readFileSync( backup ) ) !== known ) ) {
 		audit( root, 'server-changed', { rel, mode } );
-		block( `${ rel }: на сервере файл ${ hadRemote ? 'изменён' : 'удалён' } после последней сверки — НЕ залито, чтобы не затереть чужую правку.\n` +
+		await stop( `${ rel }: на сервере файл ${ hadRemote ? 'изменён' : 'удалён' } после последней сверки — НЕ залито, чтобы не затереть чужую правку.\n` +
 			'Сначала: sftp-sync.mjs compare → разобраться с пользователем (sync-down или решение по конфликту), потом повторить правку.' );
 	}
 
-	const rollback = () => {
-		const r = hadRemote ? run( 'sftp-sync.mjs', [ 'put', backup, rel ] ) : run( 'sftp-sync.mjs', [ 'remove', rel ] );
-		return r.status === 0
-			? 'Файл на сервере откачен к прежней версии (локальная правка осталась).'
-			: `ОТКАТ НЕ УДАЛСЯ, проверь сервер вручную: ${ outOf( r ) }`;
+	const rollback = async () => {
+		try {
+			await ( hadRemote ? server.put( backup, rel ) : server.remove( rel ) );
+			return 'Файл на сервере откачен к прежней версии (локальная правка осталась).';
+		} catch ( e ) {
+			return `ОТКАТ НЕ УДАЛСЯ, проверь сервер вручную: ${ errText( e ) }`;
+		}
 	};
 
 	// 4) Заливка.
-	const up = run( 'sftp-sync.mjs', [ 'upload', rel ] );
-	if ( up.status !== 0 ) {
-		fail( `Заливка ${ rel } не удалась.\n${ outOf( up ) }` );
+	try {
+		await server.put( fullPath, rel );
+	} catch ( e ) {
+		await fail( `Заливка ${ rel } не удалась.\n${ errText( e ) }` );
 	}
 
 	const problems = [];
 
 	// 5) Синтаксис на сервере, если локального php нет.
 	if ( isPhp && ! localPhp ) {
-		const r = run( 'ssh-exec.mjs', [ '--', `php -l ${ shQuote( rel ) }` ] );
-		if ( /Parse error|Errors parsing/i.test( outOf( r ) ) ) {
-			problems.push( `php -l на сервере: ${ outOf( r ) }` );
+		const r = await server.exec( `php -l ${ shQuote( rel ) }` );
+		const lint = `${ r?.out || '' }${ r?.err || '' }`.trim();
+		if ( /Parse error|Errors parsing/i.test( lint ) ) {
+			problems.push( `php -l на сервере: ${ lint }` );
 		}
 	}
 
@@ -304,16 +322,13 @@ await safe( async () => {
 
 	// 7) Новые PHP Fatal / Parse в debug.log: по SSH — хвост после logBase, без SSH — разница копий по SFTP.
 	if ( isPhp && logBase !== null && ! problems.length ) {
-		const r = run( 'ssh-exec.mjs', [
-			'--',
-			`tail -n +${ logBase + 1 } wp-content/debug.log 2>/dev/null | grep -E 'PHP (Fatal|Parse)' | tail -n 3`,
-		] );
-		if ( r.status === 0 && r.stdout.trim() ) {
-			problems.push( `в debug.log: ${ r.stdout.trim() }` );
+		const r = await server.exec( `tail -n +${ logBase + 1 } wp-content/debug.log 2>/dev/null | grep -E 'PHP (Fatal|Parse)' | tail -n 3` );
+		if ( r?.code === 0 && r.out.trim() ) {
+			problems.push( `в debug.log: ${ r.out.trim() }` );
 		}
 	} else if ( isPhp && logCopy !== null && ! problems.length ) {
 		const after = join( stateDir, '_debug.log.after' );
-		if ( run( 'sftp-sync.mjs', [ 'fetch', 'wp-content/debug.log', after ] ).status === 0 ) {
+		if ( await server.fetch( 'wp-content/debug.log', after ).catch( () => false ) ) {
 			const before = logCopy && existsSync( logCopy ) ? readFileSync( logCopy, 'utf8' ) : '';
 			const fresh = readFileSync( after, 'utf8' ).slice( before.length ).split( '\n' ).filter( ( l ) => /PHP (Fatal|Parse)/.test( l ) );
 			if ( fresh.length ) {
@@ -324,8 +339,9 @@ await safe( async () => {
 
 	if ( problems.length ) {
 		audit( root, 'rollback', { rel, problems } );
-		fail( `${ rel }: ${ problems.join( '; ' ) }\n${ rollback() }` );
+		await fail( `${ rel }: ${ problems.join( '; ' ) }\n${ await rollback() }` );
 	}
+	await server.close();
 
 	delete state.failures[ rel ];
 	saveState( root, sessionId, state );
