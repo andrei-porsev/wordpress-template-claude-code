@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { diffState, ensureDeps, entryType, git, GROUP_TITLES, KIND_TITLES, loadConfig, remoteOf, repoRoot, rootsOrThrow, withClient } from './remote.mjs';
+import { diffState, ensureDeps, entryType, git, GROUP_TITLES, KIND_TITLES, loadConfig, remoteOf, repoRoot, rootsOrThrow, useServer, withClient } from './remote.mjs';
 import { checkCoreKeyFiles, coreChecksums, DEV_ROOT_HINT, rootDevFiles, rootExtraPhp, splitMuPlugins, splitUploadPhp, uploadsPhpBySftp } from './security.mjs';
 
 const scriptsDir = dirname( fileURLToPath( import.meta.url ) );
@@ -291,9 +291,8 @@ async function quickSecurity( api, cfg, root, core, viaSsh, plugins ) {
 	info.forEach( ( l ) => say( `  · ${ l }` ) );
 }
 
-async function serverSection( root, configName, label ) {
-	process.env.SFTP_CONFIG = configName;
-	process.env.SSH_CONFIG = configName === 'sftp-stage.json' ? 'ssh-stage.json' : 'ssh.json';
+async function serverSection( root, label ) {
+	useServer( label === 'stage' );
 	let cfg;
 	try {
 		cfg = loadConfig( root );
@@ -351,11 +350,11 @@ try {
 	localState( root );
 	say();
 	if ( ! onlyStage ) {
-		await serverSection( root, 'sftp.json', 'прод' );
+		await serverSection( root, 'прод' );
 		say();
 	}
 	if ( onlyStage || existsSync( join( root, '.vscode', 'sftp-stage.json' ) ) ) {
-		await serverSection( root, 'sftp-stage.json', 'stage' );
+		await serverSection( root, 'stage' );
 		say();
 	}
 	// Журналы решений: цепочки и устаревшие записи (решение 064).

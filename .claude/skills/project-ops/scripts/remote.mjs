@@ -78,6 +78,17 @@ export function readJson( path ) {
 	return raw;
 }
 
+// Какой сервер берут loadConfig и loadSshConfig: stage — свои файлы, прод — по умолчанию (для FTP — "sftp.config" в settings.json).
+export function useServer( stage ) {
+	if ( stage ) {
+		process.env.SFTP_CONFIG = 'sftp-stage.json';
+		process.env.SSH_CONFIG = 'ssh-stage.json';
+	} else {
+		delete process.env.SFTP_CONFIG;
+		delete process.env.SSH_CONFIG;
+	}
+}
+
 export function loadConfig( root ) {
 	let fileName = process.env.SFTP_CONFIG || 'sftp.json';
 	const settingsPath = join( root, '.vscode', 'settings.json' );

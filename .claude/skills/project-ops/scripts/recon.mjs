@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { checkExposed, exposedReport, findCommand, parseFind, walkSite } from './exposed.mjs';
-import { ensureDeps, entryType, httpGet, loadConfig, parallelOf, remoteOf, repoRoot, withClient } from './remote.mjs';
+import { ensureDeps, entryType, httpGet, loadConfig, parallelOf, remoteOf, repoRoot, useServer, withClient } from './remote.mjs';
 import {
 	checkCoreKeyFiles, coreChecksums, DEV_ROOT_HINT, DROP_INS, htaccessFindings, MALWARE_GREP, md5, pluginChecksums,
 	rootDevFiles, rootExtraPhp, scanMalware, splitMuPlugins, splitUploadPhp, tarBin, uploadsPhpBySftp, vcsAbove, VCS_HINT, wporgInfo,
@@ -465,8 +465,7 @@ async function sshProbe( root ) {
 }
 
 async function run( root ) {
-	process.env.SFTP_CONFIG = isStage ? 'sftp-stage.json' : 'sftp.json';
-	process.env.SSH_CONFIG = isStage ? 'ssh-stage.json' : 'ssh.json';
+	useServer( isStage );
 	const cfg = loadConfig( root );
 	const envName = isStage ? 'stage' : cfg.protocol === 'local' ? 'local' : 'prod';
 	const label = { stage: 'stage', local: 'локально', prod: 'прод' }[ envName ];
@@ -673,8 +672,7 @@ async function run( root ) {
 
 // Открытые файлы: список с сервера (find по SSH, иначе обход SFTP / FTP), проверка каждого по HTTP без пароля.
 async function runExposed( root ) {
-	process.env.SFTP_CONFIG = isStage ? 'sftp-stage.json' : 'sftp.json';
-	process.env.SSH_CONFIG = isStage ? 'ssh-stage.json' : 'ssh.json';
+	useServer( isStage );
 	const urlArg = ( argv.find( ( a ) => a.startsWith( '--url=' ) ) || '' ).slice( 6 );
 	const baseUrl = urlArg || accessUrl( root, isStage ? 'Stage / dev URL' : 'Публичный URL' );
 	if ( ! baseUrl ) {
