@@ -291,7 +291,7 @@ build: пересборка после правок src/
 
 **Передача**
 - [ ] Обязательные проверки из `INDEX.md` и `handoff` каждого выбранного пакета (`.claude/packages.json`) — пройдены.
-- [ ] Пользователь агента на проде удалён (`wp user delete claude-agent --reassign=<ID>` после «да» или админка — `no-wpcli.md`); на stage — по решению.
+- [ ] Пользователь агента на проде удалён — с ним перестаёт действовать и вход, сохранённый в профиле Playwright (`wp user delete claude-agent --reassign=<ID>` после «да» или админка — `no-wpcli.md`); на stage — по решению.
 - [ ] Новый сайт запущен → режим заливки пересмотрен: обычно `stage-auto` или `manual` (`ACCESS.md` → «Заливка»).
 - [ ] Stage: оставлен (закрыт от индексации и паролем) или удалён — свой VPS: `project-ops` → `plesk.md` → «Конец проекта» (сначала проверка, что всё на проде); у клиента — `stage.md` → 5.
 - [ ] Выкатка последняя, тег `deploy-*` запушен (`git push --tags`); незалитого и незакоммиченного нет (`session-check`).
@@ -346,7 +346,7 @@ git checkout before-woo-update -- .
 
 **Без запроса (`allow`):** `compile-scss`, `gen-whitelist`, `skills-sync` (кроме `--apply`, он с подтверждением), `sftp-sync test|download|upload|sync-down`, `ssh-exec test`, WP-CLI на чтение
 (`plugin list`, `theme list`, `option get`, `core version`, `user list`, `post list`, `cache flush`, `rewrite flush`, `db export`, `db check`; с `--stage` и без),
-`git status|diff|log|show|add|commit`, `npm run build|start`, `php -l|-v`, `node -v`, `npm -v`, Playwright MCP, документация на `developer.wordpress.org`, `wordpress.org`,
+`git status|diff|log|show|add|commit`, `npm run build|start`, `php -l|-v`, `node -v`, `npm -v`, Playwright MCP (`playwright`, `playwright-admin`), документация на `developer.wordpress.org`, `wordpress.org`,
 `make.wordpress.org`, `developer.woocommerce.com`, `woocommerce.com`, `advancedcustomfields.com`, `developer.mozilla.org`.
 
 **С подтверждением (`ask`):** `git push`, правка `.mcp.json`, `.vscode/sftp*.json`, `ssh*.json`; `put`, `remove`, `sync-up`; `ssh-exec -- <cmd>`, которых нет в разрешённых.
@@ -374,6 +374,7 @@ git checkout before-woo-update -- .
 
 ### Границы механизма
 
+- Админка в браузере: хуки кликов не видят, дамп для них не делают. «Изменение — после „да“» держит правило `safety`, на проде риск снижает роль «редактор» (решение 050).
 - `permissions.deny` и хуки защищают инструменты Claude. Команда внутри скрипта или MCP-сервер может прочитать файл в обход. Секреты в репозитории от этого не защищены:
   пароли в `sftp.json` / `ssh.json` там лежат осознанно (решение 002), репозиторий должен быть приватным.
 - Playwright `--allowed-origins` не граница безопасности (не влияет на редиректы): запрет сторонних сайтов держит правило `safety`.

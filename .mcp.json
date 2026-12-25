@@ -9,6 +9,15 @@
 				"--config",
 				".vscode/playwright-mcp.json"
 			]
+		},
+		"playwright-admin": {
+			"command": "npx",
+			"args": [
+				"-y",
+				"@playwright/mcp@0.0.83",
+				"--config",
+				".vscode/playwright-mcp.json"
+			]
 		}
 	}
 }

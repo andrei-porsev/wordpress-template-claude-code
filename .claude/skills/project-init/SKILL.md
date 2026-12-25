@@ -205,7 +205,7 @@ node .claude/skills/project-ops/scripts/machine-check.mjs
 
 1. `node .claude/skills/project-ops/scripts/install-deps.mjs`, если нет `node_modules` (ставит и `stylelint`).
 2. `node .claude/hooks/selftest.mjs` — ожидается «N из N прошли», код 0. Любой FAIL — стоп, разобраться. Хуки не запущены — пользователь одобряет проектные хуки при первом запуске.
-3. MCP: инструменты `mcp__playwright__*` есть? Нет — пользователь `/mcp` → одобрить `playwright`. Одобрение — на каждый проект. Figma — плагин, вход `/mcp` → `plugin:figma:figma` → Authenticate (`site.md` → «Figma»).
+3. MCP: инструменты `mcp__playwright__*` и `mcp__playwright-admin__*` есть? Нет — пользователь `/mcp` → одобрить `playwright` и `playwright-admin`. Одобрение — на каждый проект. Figma — плагин, вход `/mcp` → `plugin:figma:figma` → Authenticate (`site.md` → «Figma»).
 4. Связь с сервером — проверена на этапе 3; свежая — не повторять.
 5. **Пробная заливка** — только живой сайт и `guarded-auto` / `stage-auto`, с «да», **на stage, если есть**:
    1. файл `wp-content/themes/<slug>/claude-hook-test.php` с `<?php // hook test` — хук залил, сайт 200;

@@ -23,7 +23,7 @@ node .claude/skills/project-ops/scripts/recon.mjs --exposed
 ## 3. Обновления на stage
 
 1. Синхронизировать stage с продом (весь сайт — человек, WP Toolkit «Синхронизировать» / staging хостинга).
-2. Обновить: ядро → плагины → темы. С WP-CLI: `wp core update`, `wp plugin update --all --dry-run` (список), затем по одному или пачкой после «да»; без WP-CLI — админка, человек.
+2. Обновить: ядро → плагины → темы. С WP-CLI: `wp core update`, `wp plugin update --all --dry-run` (список), затем по одному или пачкой после «да»; без WP-CLI — админка: агент после «да» (нужна роль администратора) или человек.
    **Мажорное ядро** (меняется X.Y, не только последняя цифра) — до обновления:
    1. Field Guide версии на make.wordpress.org (`WordPress X.Y Field Guide`) и заметка «Miscellaneous developer changes»: выписать удалённое, устаревшее и изменённое поведение.
    2. Grep этих функций, хуков, классов, селекторов и опций по своим темам и плагинам из `project.json` (и `markup/`).
