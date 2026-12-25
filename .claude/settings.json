@@ -87,7 +87,8 @@
 			"WebFetch(domain:developer.woocommerce.com)",
 			"WebFetch(domain:woocommerce.com)",
 			"WebFetch(domain:www.advancedcustomfields.com)",
-			"WebFetch(domain:developer.mozilla.org)"
+			"WebFetch(domain:developer.mozilla.org)",
+			"mcp__playwright-admin"
 		],
 		"deny": [
 			"Read(/project-base/dumps/**)",
@@ -161,7 +162,8 @@
 		]
 	},
 	"enabledMcpjsonServers": [
-		"playwright"
+		"playwright",
+		"playwright-admin"
 	],
 	"hooks": {
 		"SessionStart": [
