@@ -324,11 +324,11 @@
 			"exclude": [
 				"scripts/tests"
 			],
-			"commit": "08bf7cb659675b8a5a7957904bc36315f0f798fe",
-			"tree": "58574482ac4e7d589aaa5d26c339864e5d75ea56",
-			"hash": "e05b9c7efc05e6a1",
+			"commit": "7ecc21c1736bb0ed0fe677e78b6c9d4e551770df",
+			"tree": "f8f72bef516233ba5c15054cf3b7c56c08cdd85a",
+			"hash": "f2a4de769b137368",
 			"accepted": "e40a8bcb39e0c994",
-			"updated": "2026-12-22"
+			"updated": "2026-12-25"
 		},
 		"impeccable": {
 			"source": "impeccable",
