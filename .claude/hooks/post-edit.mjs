@@ -21,6 +21,7 @@ import {
 	loadProject,
 	loadState,
 	packageOf,
+	prodConfigName,
 	readInput,
 	repoRoot,
 	safe,
@@ -178,7 +179,7 @@ await safe( async () => {
 		return;
 	}
 	const stage = mode === 'stage-auto';
-	const configName = stage ? 'sftp-stage.json' : 'sftp.json';
+	const configName = stage ? 'sftp-stage.json' : prodConfigName( root );
 	if ( ! deployConfigured( root, configName ) ) {
 		emit( quality );
 		return;

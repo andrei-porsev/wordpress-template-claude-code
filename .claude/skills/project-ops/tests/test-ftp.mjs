@@ -1,10 +1,11 @@
 /**
  * Сайт только с FTP ("sftp.config": "sftp-ftp.json", host в sftp.json пустой) на поддельном FTP-сервере (127.0.0.1, папка remote):
- * разведка, открытые файлы, проверка сессии и заливка берут sftp-ftp.json; по соединению — один запрос за раз.
+ * разведка, открытые файлы, проверка сессии, заливка и хук post-edit берут sftp-ftp.json; по соединению — один запрос за раз.
+ * Хуки — из HOOKS_DIR (по умолчанию .claude/hooks шаблона).
  * node .claude/skills/project-ops/tests/test-ftp.mjs
  */
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { appendFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { createServer as createHttp } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -12,6 +13,7 @@ import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const scripts = join( dirname( fileURLToPath( import.meta.url ) ), '..', 'scripts' );
+const hooksDir = process.env.HOOKS_DIR || join( scripts, '..', '..', '..', 'hooks' );
 const base = join( tmpdir(), 'wp-template-test-ftp' );
 const proj = join( base, 'project' );
 const remote = join( base, 'remote' );
@@ -125,8 +127,10 @@ const ftp = createServer( ( sock ) => {
 } );
 await new Promise( ( r ) => ftp.listen( 0, '127.0.0.1', r ) );
 
-// «Сайт»: отдаёт файлы папки, кроме PHP.
+// «Сайт»: отдаёт файлы папки, кроме PHP; siteFatal — пишет ошибку в debug.log.
+let siteFatal = false;
 const site = createHttp( ( req, res ) => {
+	siteFatal && appendFileSync( join( remote, 'wp-content/debug.log' ), '[new] PHP Fatal error: Uncaught Error in functions.php\n' );
 	const file = join( remote, decodeURIComponent( req.url.split( '?' )[ 0 ] ) );
 	const open = existsSync( file ) && statSync( file ).isFile();
 	res.writeHead( open ? 200 : 404 );
@@ -188,11 +192,49 @@ check( 'upload: файл в новой папке залит', r.code === 0 && e
 r = await run( 'sftp-sync.mjs', 'remove', T + 'inc/new.php' );
 check( 'remove: файл удалён', r.code === 0 && ! existsSync( join( remote, T, 'inc/new.php' ) ), r.text );
 
+// Хук заливки.
+mkdirSync( join( proj, '.claude', 'skills' ), { recursive: true } );
+cpSync( hooksDir, join( proj, '.claude', 'hooks' ), { recursive: true } );
+symlinkSync( join( scripts, '..' ), join( proj, '.claude', 'skills', 'project-ops' ), 'junction' );
+put( proj, 'project-base/project.json', JSON.stringify( { stem: 'acme', themes: [ 'acme' ] } ) );
+const onServer = ( rel ) => ( existsSync( join( remote, rel ) ) ? readFileSync( join( remote, rel ), 'utf8' ) : null );
+const edit = ( rel, text ) => new Promise( ( done ) => {
+	logins = 0;
+	put( proj, rel, text );
+	const p = spawn( process.execPath, [ join( proj, '.claude', 'hooks', 'post-edit.mjs' ) ], { env: { ...process.env, CLAUDE_PROJECT_DIR: proj } } );
+	let out = '';
+	p.stdout.on( 'data', ( d ) => ( out += d ) );
+	p.stderr.on( 'data', ( d ) => ( out += d ) );
+	p.on( 'close', ( code ) => {
+		all += out;
+		done( { code, text: out } );
+	} );
+	p.stdin.end( JSON.stringify( { tool_name: 'Edit', tool_input: { file_path: join( proj, rel ), new_string: text }, tool_response: {}, session_id: 'test', cwd: proj } ) );
+} );
+r = await edit( T + 'main.js', '// js\n' );
+check( `хук: файл залит по FTP, вход один (${ logins })`, r.code === 0 && onServer( T + 'main.js' ) === '// js\n' && logins === 1, r.text );
+put( remote, T + 'main.js', '// правка клиента\n' );
+r = await edit( T + 'main.js', '// js 2\n' );
+check( 'хук: изменён на сервере после сверки — стоп, правка клиента цела', r.code === 2 && /изменён после последней сверки/.test( r.text ) && /клиента/.test( onServer( T + 'main.js' ) ), r.text );
+if ( spawnSync( 'php', [ '-v' ] ).status === 0 ) {
+	put( remote, 'wp-content/debug.log', '[old] PHP Fatal error: старая\n' );
+	r = await edit( T + 'functions.php', '<?php // v2\n' );
+	check( `хук: PHP залит, старая ошибка в debug.log не мешает, вход один (${ logins })`, r.code === 0 && /v2/.test( onServer( T + 'functions.php' ) ) && logins === 1, r.text );
+	siteFatal = true;
+	r = await edit( T + 'functions.php', '<?php // v3\n' );
+	check( 'хук: Fatal в debug.log — откат по FTP', r.code === 2 && /откачен/.test( r.text ) && /v2/.test( onServer( T + 'functions.php' ) ), r.text );
+	siteFatal = false;
+} else {
+	console.log( 'SKIP — нет локального php: заливка PHP хуком не проверялась' );
+}
+
 check( 'запросов поверх незавершённой передачи нет', overlaps === 0, overlaps );
 check( 'пароль в вывод не попал', ! all.includes( 'ftp-secret' ) );
 
-// Без "sftp.config" — прежний sftp.json.
-put( proj, '.vscode/settings.json', '{}' );
+// Без "sftp.config" (строка закомментирована) — прежний sftp.json.
+put( proj, '.vscode/settings.json', '{\n\t// "sftp.config": "sftp-ftp.json"\n}\n' );
+r = await edit( T + 'main.js', '// js 3\n' );
+check( 'без sftp.config хук в сеть не ходит', r.code === 0 && logins === 0, r.text );
 r = await run( 'recon.mjs' );
 check( 'без sftp.config разведка берёт sftp.json (host пустой — отказ)', r.code !== 0 && /host пустой/.test( r.text ) && logins === 0, r.text );
 

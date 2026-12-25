@@ -1,6 +1,6 @@
 # SFTP / FTP
 
-Конфиг: `.vscode/sftp.json` (SFTP). Если в `.vscode/settings.json` стоит `"sftp.config": "sftp-ftp.json"` — скрипты (сверка, заливка, разведка, проверка сессии) сами читают FTP-файл, **агент его не открывает**.
+Конфиг: `.vscode/sftp.json` (SFTP). Если в `.vscode/settings.json` стоит `"sftp.config": "sftp-ftp.json"` — скрипты (сверка, заливка, разведка, проверка сессии) и хук `post-edit` сами читают FTP-файл, **агент его не открывает**.
 
 Человек в Command Palette: `SFTP: Download Project`, `SFTP: Upload File`, `SFTP: Sync Remote → Local`. Агент — только скрипт ниже.
 

@@ -93,6 +93,16 @@ export function deployConfig( root, configName = 'sftp.json' ) {
 	}
 }
 
+// Имя конфига прода: "sftp.config" из .vscode/settings.json (FTP), иначе sftp.json. В settings.json бывают комментарии — читается строкой.
+export function prodConfigName( root ) {
+	try {
+		const m = readFileSync( join( root, '.vscode', 'settings.json' ), 'utf8' ).match( /^(?:(?!\/\/).)*"sftp\.config"\s*:\s*"([^"]+)"/m );
+		return m ? m[ 1 ] : 'sftp.json';
+	} catch {
+		return 'sftp.json';
+	}
+}
+
 // Есть ли в конфиге хост (без него заливать нечем); protocol local — «сервер» в папке.
 export function deployConfigured( root, configName = 'sftp.json' ) {
 	const cfg = deployConfig( root, configName );
