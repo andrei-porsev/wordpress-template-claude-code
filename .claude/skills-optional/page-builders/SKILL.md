@@ -45,6 +45,7 @@ Never edit the builder plugin’s core files.
 
 - Do not propose Elementor→FSE (or reverse) migration unless requested.
 - Do not replace builder pages with hardcoded PHP templates “for cleanliness”.
+- Do not build pages or sections from HTML/code widgets: native widgets first, then a custom widget with editable fields in the site category (project rule `markup-layout`, decision 067).
 - Keep changes reversible (child theme / custom CSS plugin), client-editable where they expect the builder UI.
 
 ### 6) Verify

@@ -14,6 +14,7 @@ paths:
 - Контентные секции — patterns; повторяемая логика UI — блоки (native или ACF), не раздувать `functions.php`.
 - Свой паттерн и блок — после core-блоков с классами и CSS (`markup-layout` → «Свой элемент — последним», решение 067). Паттерн — в категории сайта:
   `register_block_pattern_category( '{stem}', array( 'label' => wp_get_theme()->get( 'Name' ) ) )` на `init` и `Categories: {stem}` в шапке файла `patterns/*.php`.
+- **Страницы, шаблоны и паттерны — из блоков, не из `core/html`** и не голой разметкой между блоками: блока не хватает — свой блок. Исключения — там же, `markup-layout`.
 - Типографика и отступы в `theme.json` — по `scss-bem` → «Fluid»: кегль меняется с шириной (любая разница) — `fluid: { min, max }`, один кегль — фиксированный `size`; отступы — при разнице больше 3 px, иначе одно значение.
   Диапазон fluid — явно: `settings.typography.fluid: { "minViewportWidth": "320px", "maxViewportWidth": "1600px" }` (WP 6.4+), как у миксина `fluid` проекта (решение 040);
   без этого верхней границей WordPress берёт `layout.wideSize`, и шрифты из `theme.json` и SCSS растут по-разному. Min и max не равны (деление на ноль в WP 6.5).
