@@ -1,6 +1,6 @@
 ---
 name: project-init
-description: "Use at the very start of a WordPress project built on this template, or to change its setup later: ask the project type first (new site needing design / new site with ready design / existing site: support, redesign, migration, SEO and speed / personal portfolio on a password-protected stage), then follow that route through 10 stages — brief, server access and environments, recon and security check before download, stack, service packages, site and browser, upload mode — show one summary, write INDEX.md profile, ACCESS.md, project.json and skill stacks, and check the environment. Triggers on 'старт проекта', 'новый проект', 'инициализация проекта', 'настрой шаблон под проект', 'поменяй настройки проекта'."
+description: "Use at the very start of a WordPress project built on this template, or to change its setup later: ask the project type first (new site needing design / new site with ready design / existing site: support, redesign, migration, SEO and speed / personal portfolio on a password-protected stage / standalone plugin), then follow that route through 10 stages — brief, server access and environments, recon and security check before download, stack, service packages, site and browser, upload mode — show one summary, write INDEX.md profile, ACCESS.md, project.json and skill stacks, and check the environment. Triggers on 'старт проекта', 'новый проект', 'инициализация проекта', 'настрой шаблон под проект', 'поменяй настройки проекта'."
 compatibility: "Этот шаблон."
 ---
 
@@ -83,6 +83,7 @@ compatibility: "Этот шаблон."
 
 - Не спрашивать уже известное: дизайн (тип проекта), магазин (вид сайта → `woo`), многоязычность (языки → плагин перевода, `seo-hreflang`), локальный бизнес (география = город → `seo-local`).
 - Отмечены по умолчанию — пакеты, у которых в `defaults` тип проекта (`redesign`, `seo`, `migration`, `portfolio`); доработка — ничего не отмечено.
+- Плагин — этап пропустить.
 - Личное портфолио — этап не спрашивать: пакеты из `defaults` + «Анимации» при ответе «анимации» в «Что показываем» (`types.md`).
 - Выбран пакет — **сразу** задать его `questions` (в этом же шаге, не откладывать на следующие этапы); стеки пакета — в общий список этапа 9; `handoff` — пункты в «Обязательные проверки» и чек-лист сдачи.
 - Пакет требует полного брифа («Тексты», «Редактура», «Базовое SEO») — добрать бриф до полного здесь же (`brief.md`).
@@ -103,6 +104,7 @@ compatibility: "Этот шаблон."
 | редизайн, новая тема неактивной на проде | `guarded-auto` |
 | переезд, SEO и скорость | `stage-auto` или `manual` |
 | личное портфолио (только stage) | `stage-auto`; выкатки на прод нет |
+| плагин | `local` с локальным сайтом, `stage-auto` со stage; выкатки на прод нет |
 | нет SSH / SFTP (host пустой) | фактически `manual` |
 
 > **Как заливать правки? Stage у сайта нет.**
@@ -179,7 +181,7 @@ compatibility: "Этот шаблон."
 
 - **Настроено** — 3–5 строк.
 - **Сделать вручную** — все открытые шаги из `init.json` → `manual` (обязательные первыми), каждый: что, зачем, как; они же — в `INDEX.md` → «Сделать вручную».
-- **Следующий шаг** по типу: этап 10, затем — личное портфолио: «безопасный stage», макет или вёрстка по нему; новый с дизайном: бриф и структура (`WORKFLOW.md` → 1.4); доработка: карта (`project-structure`) и паспорт дизайна ([`design-system.md`](design-system.md)); после другого разработчика: аудит на утверждение, паспорт дизайна.
+- **Следующий шаг** по типу: этап 10, затем — личное портфолио: «безопасный stage», макет или вёрстка по нему; плагин: мини-ТЗ и каркас (`WORKFLOW.md` → 1.5); новый с дизайном: бриф и структура (`WORKFLOW.md` → 1.4); доработка: карта (`project-structure`) и паспорт дизайна ([`design-system.md`](design-system.md)); после другого разработчика: аудит на утверждение, паспорт дизайна.
   Новый сайт — паспорт дизайна после утверждения макета или плана.
 
 ## Этап 10. Проверка окружения и связи

@@ -64,6 +64,8 @@ The template's own rules and docs are in Russian (the language I work in). Code 
   a quick core and `uploads/` integrity check.
 - BEM + SCSS starter with fluid type and spacing, a per-site design passport, Playwright checks at all breakpoints,
   screenshot diffs, and a `/qa` skill (responsive, cross-browser, pixel-perfect vs. Figma, content, languages, states, a11y, launch checklist).
+- Standalone plugin projects: a skeleton that follows the WordPress.org directory rules, a release script that checks versions, headers
+  and `readme.txt` and builds the zip, and a `/qa release` run on a clean site.
 - Agent skills are enabled per stack (FSE, classic, WooCommerce, ACF, blocks, SEO, animation, design). Third-party skills are not stored here:
   each project downloads a reviewed, pinned version from upstream, verifies its hash and scans it before use.
 - `template-update.mjs` updates a project straight from GitHub with a three-way merge, migrations and a rollback tag.
@@ -78,7 +80,7 @@ The template's own rules and docs are in Russian (the language I work in). Code 
 | `.claude/skills-optional/` | The template's own optional skills (WooCommerce, ACF, classic theme, page builders, site copy) |
 | `.claude/agents/` | `text-critic` — independent critic for site copy, used by the `site-text` skill |
 | `.claude/template/` | Decisions log, version manifest, migrations |
-| `project-base/` | Project map, workflow, SCSS starter, templates for the design passport, content types and QA |
+| `project-base/` | Project map, workflow, SCSS starter, plugin skeleton, templates for the design passport, content types and QA |
 
 ### Installation
 

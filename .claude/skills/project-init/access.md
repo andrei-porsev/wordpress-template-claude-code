@@ -127,6 +127,7 @@ FTP / FTPS — конфиг `.vscode/sftp-ftp.json` заполняет чело�
 - `локально`: LocalWP / OSPanel.
 
 Личное портфолио — не спрашивать: только `stage на моём VPS` с паролем на каталог (локально — по желанию); прода нет, раздел 1 — прочерки.
+Плагин — `локально` или `stage на моём VPS`, прода нет (`types.md` → «Плагин»).
 
 **Stage на своём VPS.** Профиль VPS — `~/.wp-template/servers.json` (заполняет пользователь по `.claude/skills/project-ops/servers.example.json`, читает только скрипт):
 

@@ -1,6 +1,6 @@
 ---
 name: project-ops
-description: "Canonical project operations: SFTP/FTP download/upload/sync, SSH and remote WP-CLI, compile SCSS, Gutenberg npm run build, agent skills (stacks, upstream updates via skills-sync). Remembers credentials in ACCESS.md. Use when connecting to the server, SSH, WP-CLI on host, syncing, uploading, compiling styles, building blocks, or updating/activating skills. Triggers: SSH, WP-CLI, синхронизация, залить, скачать, доступы, подключение к серверу, SFTP, компилировать стили, обновить скиллы, подключить стек."
+description: "Canonical project operations: SFTP/FTP download/upload/sync, SSH and remote WP-CLI, compile SCSS, Gutenberg npm run build, agent skills (stacks, upstream updates via skills-sync). Remembers credentials in ACCESS.md. Use when connecting to the server, SSH, WP-CLI on host, syncing, uploading, compiling styles, building blocks, or updating/activating skills. Triggers: SSH, WP-CLI, синхронизация, залить, скачать, доступы, подключение к серверу, SFTP, компилировать стили, обновить скиллы, подключить стек, собрать zip плагина, выпустить версию плагина."
 compatibility: "Этот шаблон. Разработка на сервере по SFTP/FTP."
 ---
 
@@ -34,6 +34,7 @@ compatibility: "Этот шаблон. Разработка на сервере 
 | Залить файлы / SSH / WP-CLI | [ssh.md](ssh.md), заливка — скрипт в [sftp.md](sftp.md) |
 | Компиляция SCSS → CSS | [compile-scss.md](compile-scss.md) |
 | Сборка Gutenberg-блоков (`src/` → `build/`) | [build-blocks.md](build-blocks.md) |
+| Свой плагин: каркас, проверка готовности, сборка zip, публикация в каталоге | `release-plugin.mjs check / build <slug>` → [release-plugin.md](release-plugin.md) (решение 075) |
 | Скиллы: подключить стек, проверить и обновить из апстрима | [skills.md](skills.md) |
 | Обновить проект до версии шаблона (только по просьбе), миграции, «Шаблон: незавершённая …» | [template.md](template.md), `template-update.mjs` |
 | Кеш сайта после заливки: команда сброса, кто сбрасывает, проверка отдаваемого CSS | [cache.md](cache.md) |
