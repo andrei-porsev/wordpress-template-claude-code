@@ -324,11 +324,11 @@
 			"exclude": [
 				"scripts/tests"
 			],
-			"commit": "7ecc21c1736bb0ed0fe677e78b6c9d4e551770df",
-			"tree": "f8f72bef516233ba5c15054cf3b7c56c08cdd85a",
-			"hash": "f2a4de769b137368",
+			"commit": "6232af2d96dd32274d7fbbac67c3ae3f3fffc71d",
+			"tree": "68f00fb38023925e2797d637fe17a168fe2baf22",
+			"hash": "4c8ac6cd8a32e496",
 			"accepted": "e40a8bcb39e0c994",
-			"updated": "2026-12-25"
+			"updated": "2026-12-27"
 		},
 		"impeccable": {
 			"source": "impeccable",
@@ -340,7 +340,8 @@
 			"tree": "40bd0aec7bd907e6c0d314f776c40ea8058ff81a",
 			"hash": "f1b8551977e222fd",
 			"accepted": "bbd4a5f151d2cbe8",
-			"updated": "2026-12-22"
+			"updated": "2026-12-22",
+			"ignoredTree": "19825848526383be028095b7afe3037fab9c7311"
 		},
 		"semantic-html": {
 			"source": "schalkneethling",
