@@ -41,6 +41,7 @@ node .claude/skills/project-ops/scripts/recon.mjs --exposed [--stage] [--url=htt
 Агент ничего не удаляет и не закрывает. Порядок — в «Человеку», если есть blocker:
 
 1. **Закрыть сейчас.** Лишние копии, дампы, `installer.php`, `adminer.php`, `phpinfo.php` — удалить; нужную копию сначала скачать.
+   Команду для терминала агент даёт в чате (правило `ops` → «Удаление, которое делает человек»), в баг-лист её не пишет.
 2. **Правило веб-сервера.** Apache / LiteSpeed — `.htaccess` в папке (`Require all denied`). nginx — в панели (Plesk: «Настройки Apache и nginx» → «Дополнительные директивы nginx») или через хостинг:
 
    ```nginx
